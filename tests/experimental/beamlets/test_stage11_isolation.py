@@ -20,7 +20,7 @@ import tarfile
 import pytest
 
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 GEOMETRIES = {
     "cylinder": {"center": [0.0, 0.0], "radius": 6e-6},
     "hex": {"center": [0.0, 0.0], "radius": 6e-6, "sides": 6},
@@ -74,7 +74,7 @@ def _config(case):
 
 @pytest.mark.parametrize("case", LEGACY_BEAMLET)
 def test_unused_beamlet_values_preserve_trace_and_stage14_contracts(case, tmp_path):
-    from formula.capsysred import Simulation
+    from formula.capsysred.experimental.simulation import ExperimentalSimulation as Simulation
     from formula.capsysred.rays import geometry_metadata
     from formula.capsysred.screen import ScreenGrid
     from formula.capsysred.stages.stage14.cache import _analysis_signature, _screen_contract

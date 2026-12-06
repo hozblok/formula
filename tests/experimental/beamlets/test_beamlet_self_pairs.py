@@ -7,12 +7,12 @@ from types import SimpleNamespace
 
 import pytest
 
-from formula.capsysred import Simulation
+from formula.capsysred.experimental.simulation import ExperimentalSimulation as Simulation
 from formula.capsysred.native import make_beamlet_grid
 from formula.capsysred.screen import ScreenGrid
 from formula.capsysred.shared.types import RayRecord
 from formula.capsysred.spectrum import spectral_lines
-from formula.capsysred.stages.beamlets.field import BeamletField, _stage11_contract
+from formula.capsysred.experimental.beamlets.field import BeamletField, _stage11_contract
 from formula.formula import NumberContext
 
 from tests.test_capsysred import TINY, _record

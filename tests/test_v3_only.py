@@ -5,7 +5,6 @@ contract every reader checks against."""
 from __future__ import annotations
 
 import os
-from types import SimpleNamespace
 
 import pytest
 import yaml
@@ -13,7 +12,6 @@ import yaml
 from formula.capsysred import Simulation, rays, rays_v3
 from formula.capsysred.rays import (RNG_SCHEME, MultiRaysReader, RaysReader, SceneSeed,
                                     scene_stream, stream_rng)
-from formula.capsysred.stages.beamlets.workers import _mode_tasks
 from formula.capsysred.trace_v3 import SCENES, archive_fingerprint, main, trace as trace_v3
 
 RAW = {
@@ -103,12 +101,6 @@ def test_single_file_api_is_gone():
     for module in ("formula.capsysred.convert_rays_v3", "formula.capsysred.topup_trace"):
         with pytest.raises(ModuleNotFoundError):
             __import__(module)
-
-
-def test_stage11_needs_the_section_index():
-    reader = SimpleNamespace(path="x", parts=[SimpleNamespace(path="x")])
-    with pytest.raises(ValueError, match="per-mode v3 archives only"):
-        _mode_tasks(reader, "capillary")
 
 
 def test_scene_stream_takes_no_rng_offset(tmp_path):

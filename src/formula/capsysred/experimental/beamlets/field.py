@@ -29,7 +29,7 @@ import cmath
 import math
 from array import array
 
-from .._contracts import _physics_contract
+from ...stages._contracts import _physics_contract
 from .gamma import EXACT_KINDS, bounce_lenses, inv2, propagate
 from ...native import make_beamlet_grid
 from ...screen import ScreenGrid

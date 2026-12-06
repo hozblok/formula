@@ -7,7 +7,7 @@ import yaml
 from formula.capsysred.experimental.simulation import ExperimentalSimulation as Simulation
 from formula.capsysred.rays import recorded_plane
 from formula.capsysred.stages import archive_samples
-from formula.capsysred.stages.beamlets.defect import index_screen_z
+from formula.capsysred.experimental.beamlets.defect import index_screen_z
 from formula.capsysred.trace_v3 import trace as trace_v3
 from tests.test_recorded_screen_z import RAW
 

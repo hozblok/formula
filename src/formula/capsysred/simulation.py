@@ -7,7 +7,6 @@ engine and the Fresnel factor against xray.reflect_amplitude.
 
 import json
 import os
-import shutil
 import time
 import zlib
 from typing import Callable, NamedTuple
@@ -16,11 +15,6 @@ from .. import __version__
 from ..formula import NumberContext
 from .. import xray
 from . import render, schematic
-from .stages import analytic
-from .stages.beamlets.publication import STAGING_PREFIX, publish_stage11, refuse_stage11_leftovers
-from .stages.beamlets.workers import PeakSampler, _peak_rss, preflight_stage11
-from .stages.beamlets.runner import run_beamlet_stage
-from .env import Env
 from .shared.common import log as _log
 from .stages.stage14 import preflight_stage14_output, run_stage14
 from .stages.validate import METHOD_LABELS, run_validate_stage
@@ -28,21 +22,20 @@ from .config import Config, load
 from .shared.nums import lift, solver, vunit
 from .source import aim_disk_direction, slope_direction
 from .spectrum import spectral_lines, wavelength_m
-from .surfaces import CapillaryBundle, engine_hit_t, entrance_disk
+from .surfaces import engine_hit_t, entrance_disk
 from .symbolic import LineAmplitudes, ampl_template
 from .fresnel import FresnelAmplitude
 from . import rays_v3
 from .rays import (RNG_SCHEME, MultiRaysReader, RaysReader, geometry_core,
-                   geometry_metadata, metadata_equal, recorded_plane)
+                   geometry_metadata, metadata_equal)
 from .shared.types import HitMethod
-from .shared.utils import flat as _flat
 from .shared import format
 from .shared.format import mm, um
 from .shared.physics_constants import FRESNEL_PROBE_THETA
 from .shared.units import (
     m_to_angstrom, m_to_um, rad_to_mrad)
 
-KNOWN_STAGES = (1, 9, 11, 14, 16, 17, 18, 20)
+KNOWN_STAGES = (1, 9, 14, 16, 17, 18, 20)
 
 
 class Stage(NamedTuple):
@@ -108,16 +101,6 @@ def _b9_backend():
             f"Stage 18 requires NumPy, SciPy and FINUFFT; missing dependency: {exc.name}"
         ) from exc
     return stage18
-
-
-def _open_jsonl(path: str):
-    """The staged mu-beamlet.jsonl writer (a seam for failure injection)."""
-    return open(path, "w", encoding="utf-8")
-
-
-def _make_sampler():
-    """The whole-stage memory sampler (a seam for tests)."""
-    return PeakSampler()
 
 
 class Simulation:
@@ -420,232 +403,6 @@ class Simulation:
         self.report.append(f"- time: {res['seconds']:.1f} s")
         return res
 
-    # ------------------------------------------------------------- stage 11
-
-    def _stage11(self, out_dir):
-        """Beamlet estimator:
-        elliptic Gaussian phase spots instead of point bins, the 2x2 Gamma
-        tensor through the bounces (general astigmatism), honest mu with no
-        self-pair subtraction. Free scene validates against vCZ; extra
-        capillary screens re-bin the same records onto each plane."""
-        self.cfg.validate_beamlet()
-        cap = self.cfg.capillary
-        jobs = Env.stage11_jobs()
-        t_stage = time.time()
-        refuse_stage11_leftovers(out_dir)
-        for est in preflight_stage11(self, out_dir, jobs):
-            _log(f"  stage 11 {est['scene']}: jobs {est['jobs']}; estimated peak "
-                 f"RAM {est['ram'] / 2 ** 30:.2f} GiB, disk {est['disk'] / 2 ** 30:.2f} GiB")
-        if cap is not None and self.rays is not None:
-            recorded_plane(self, "capillary", cap.screen)   # fail before the free pass
-        # every output of the stage is staged and published together; the
-        # memory sampler covers the whole stage, workers announce themselves
-        sampler = _make_sampler()
-        sampler.start()
-        staging = os.path.join(
-            out_dir, f"{STAGING_PREFIX}{time.strftime('%Y%m%d-%H%M%S')}-{os.getpid()}")
-        first_file = len(self.files)
-        jsonl = None
-        try:
-            os.makedirs(staging)
-            jsonl = _open_jsonl(os.path.join(staging, "mu-beamlet.jsonl"))
-            sink = lambda row: jsonl.write(json.dumps(row) + "\n")
-            if self.cfg.free_source is not None:
-                res = run_beamlet_stage(self, "11 beamlet free (MC)", "free",
-                                        self.cfg.free_source, self.cfg.free_screen,
-                                        None, self._aim_free,
-                                        work_dir=out_dir, jobs=jobs, sampler=sampler)
-                self.results["beamlet:free"] = res
-                maps, screen = res["maps"], res["screen"]
-                ref_xy = screen.pixel_xy(maps["ref_pixel"])
-                row = screen.ny // 2
-                xs_um = [m_to_um(x) for x in screen.xs()]
-                src = self.cfg.free_source
-                dist = float(screen.z) - float(src.position[2])
-                mu_th = [analytic.vcz_mu(x - ref_xy[0], src.shape, float(src.size),
-                                         float(self.lam), dist)
-                         for x in screen.xs()]
-                rms = analytic.rms_diff(maps["mu"][row], mu_th)
-                fig = render.line_chart(
-                    [{"xs": xs_um, "ys": maps["mu"][row],
-                      "label": "beamlets |μ|"},
-                     {"xs": xs_um, "ys": mu_th,
-                      "label": "van Cittert–Zernike analytics", "dash": "6,4"}],
-                    "beamlet |μ| vs vCZ analytics [free]",
-                    "x, µm", "|μ|",
-                    f"RMS(beamlets − vCZ) = {rms:.3f};  {self._beamlet_sub(res)}",
-                    vlines=[(m_to_um(ref_xy[0]), "ref")], w=760)
-                self._save(staging, "11-free-beamlet-mu.svg", fig)
-                self._beamlet_outputs(
-                    staging, "free", res, sink,
-                    extra=[f"- RMS(|μ|_beamlet − |μ|_vCZ) = {rms:.4f}"])
-            if cap is not None:
-                bundle = CapillaryBundle(cap.bores, cap.z0, cap.z1)
-                # one pass over the records deposits the main and every extra
-                # screen together (the shared prep feeds all planes)
-                res = run_beamlet_stage(self, "11 beamlet capillary (MC)",
-                                        "capillary", cap.source, cap.screen,
-                                        bundle, self._aim_capillary,
-                                        extra_screens=cap.screens,
-                                        work_dir=out_dir, jobs=jobs, sampler=sampler)
-                self.results["beamlet:capillary"] = res
-                self._beamlet_outputs(staging, "capillary", res, sink)
-                for i, (scr, res_i) in enumerate(zip(cap.screens, res["extras"]), 1):
-                    self.results[f"beamlet:capillary-s{i}"] = res_i
-                    self._beamlet_outputs(
-                        staging, f"capillary-s{i}", res_i, sink,
-                        note=f"- screen {i}: z = {mm(scr.z)}, "
-                             f"window {um(scr.edge_x)} × {um(scr.edge_y)}, "
-                             f"{scr.nx}×{scr.ny} px")
-            jsonl.close()
-            jsonl = None
-        except BaseException as exc:
-            # a second failure (the buffered JSONL failing again on close, a
-            # locked staging file) must not skip the cleanup: it is recorded
-            # on the original error instead
-            if jsonl is not None:
-                try:
-                    jsonl.close()
-                except Exception as err:
-                    exc.add_note(f"secondary error while closing the staged JSONL: {err!r}")
-            try:
-                shutil.rmtree(staging)
-            except OSError as err:
-                exc.add_note(f"secondary error while removing {staging}: {err!r}")
-            sampler.stop()
-            raise
-        self.files.append("mu-beamlet.jsonl")
-        t_publish = time.time()
-        try:
-            publish_stage11(staging, out_dir, self.files[first_file:])
-        finally:
-            sampler.stop()
-        publish_seconds = time.time() - t_publish
-        _log("  → mu-beamlet.jsonl")
-        worker_peaks = [r["diagnostics"]["peak_rss"]["worker_max"]
-                        for key, r in self.results.items()
-                        if key.startswith("beamlet:") and "diagnostics" in r]
-        self.report.append(
-            f"- stage 11 wall: {time.time() - t_stage:.1f} s (publication "
-            f"{publish_seconds:.1f} s); peak RSS master {_peak_rss() / 2 ** 30:.2f} GiB "
-            f"(whole stage), workers max {max(worker_peaks, default=0) / 2 ** 30:.2f} GiB "
-            f"(self-reported), sampled total max {sampler.max_total / 2 ** 30:.2f} GiB, "
-            f"sampled worker max {sampler.max_workers / 2 ** 30:.2f} GiB")
-
-    def _beamlet_sub(self, res):
-        w0t = res.get("w0_t", self.cfg.beamlet_w0)
-        aniso = (f" (y) / {m_to_um(w0t):.2f} µm (x)"
-                 if w0t != self.cfg.beamlet_w0 else "")
-        return (f"{res['n_modes']} modes × {res['n_rays']} rays; "
-                f"w₀ = {m_to_um(self.cfg.beamlet_w0):.2f} µm{aniso}, "
-                f"mean w on screen = {m_to_um(res['maps']['w_mean']):.2f} µm")
-
-    def _beamlet_outputs(self, out_dir, tag, res, sink, note=None, extra=()):
-        """Beamlet scene outputs: report section, figures (capillary tags),
-        mu-beamlet.jsonl rows streamed through sink(row)."""
-        maps, screen, st = res["maps"], res["screen"], res["stats"]
-        nx, ny = screen.nx, screen.ny
-        ref_xy = screen.pixel_xy(maps["ref_pixel"])
-        sub = self._beamlet_sub(res)
-        xs_um = [m_to_um(x) for x in screen.xs()]
-        report = [f"## Stage 11 — beamlet estimator [{tag}]",
-                  f"- {res['n_modes']} modes × {res['n_rays']} rays; on screen "
-                  f"{st['screen']:,} of {st['emitted']:,} (tails off window: {st['off_window']:,})",
-                  f"- rays: {'reused from the rays file' if res['rays_from'] == 'file' else 'traced'}",
-                  f"- w₀ = {m_to_um(self.cfg.beamlet_w0):.2f} µm"
-                  + (f" (y), {m_to_um(res['w0_t']):.2f} µm (x)"
-                     if res.get("w0_t", self.cfg.beamlet_w0)
-                     != self.cfg.beamlet_w0 else "")
-                  + ("" if self.cfg.beamlet_waist_z is None else
-                     f", waist at z = {mm(self.cfg.beamlet_waist_z)}")
-                  + f"; mean spot width on screen "
-                  f"= {m_to_um(maps['w_mean']):.2f} µm; Γ-tensor deposit; "
-                  + ("U-statistic |μ| (ray self-pairs subtracted, n/(n-1))"
-                     if self.cfg.beamlet_self_pairs == "subtract" else
-                     "honest |μ| (no self-pair subtraction)")]
-        if note:
-            report.append(note)
-        report += list(extra)
-        if maps["flat_walls"]:
-            report.append("- implicit bore(s): no closed-form curvature — "
-                          "flat-wall (scalar q) bounces")
-        if maps["gamma_bad"]:
-            report.append(f"- deposits skipped (beam blew up, Im G ⊁ 0): "
-                          f"{maps['gamma_bad']:,}")
-        lit_px = [i for i, v in enumerate(_flat(maps["intensity"])) if v > 0.0]
-        flat_err = _flat(maps["mu_err"])
-        errs = sorted(flat_err[i] for i in lit_px)
-        n_dub = int(sum(_flat(maps["dubious"])))
-        report.append(
-            f"- σ_jack (delete-one-mode) on {len(lit_px)} lit px: median "
-            f"{errs[len(errs) // 2] if errs else 0.0:.4f}, max "
-            f"{errs[-1] if errs else 0.0:.4f}; don't-trust {n_dub}")
-        if tag != "free":
-            extent = (m_to_um(screen.x0f), m_to_um(screen.x0f + screen.exf),
-                      m_to_um(screen.y0f), m_to_um(screen.y0f + screen.eyf))
-            if ny > 1:
-                mark = (m_to_um(ref_xy[0]), m_to_um(ref_xy[1]))
-                fig = render.hstack([
-                    render.heatmap(maps["mu"], extent,
-                                   "beamlet |μ(P, P_ref)|",
-                                   "x, µm", "y, µm", sub, "|μ|",
-                                   mark=mark, vmax=1.0, w=430, equal=True),
-                    render.heatmap(maps["intensity"], extent,
-                                   "beamlet intensity", "x, µm", "y, µm",
-                                   "coherent beamlet sum |Σ g|²",
-                                   "I, arb. units", w=430, equal=True)])
-                self._save(out_dir, f"11-{tag}-beamlet-mu.svg", fig)
-            else:
-                fig = render.line_chart(
-                    [{"xs": xs_um, "ys": maps["mu"][0], "label": "beamlets |μ|"}],
-                    "beamlet |μ(x, x_ref)|", "x, µm", "|μ|", sub,
-                    vlines=[(m_to_um(ref_xy[0]), "ref")], w=760)
-                self._save(out_dir, f"11-{tag}-beamlet-mu.svg", fig)
-                imax = max(maps["intensity"][0]) or 1.0
-                fig = render.line_chart(
-                    [{"xs": xs_um,
-                      "ys": [v / imax for v in maps["intensity"][0]],
-                      "label": "beamlet intensity"}],
-                    "beamlet intensity", "x, µm", "I, arb. units", sub)
-                self._save(out_dir, f"11a-{tag}-beamlet-intensity.svg", fig)
-        if ny > 1:
-            extent = (m_to_um(screen.x0f), m_to_um(screen.x0f + screen.exf),
-                      m_to_um(screen.y0f), m_to_um(screen.y0f + screen.eyf))
-            fig = render.heatmap(maps["mu_err"], extent, "σ_jack(P)",
-                                 "x, µm", "y, µm", sub, "σ", w=640)
-        else:
-            fig = render.line_chart(
-                [{"xs": xs_um, "ys": maps["mu_err"][0], "label": "σ_jack"}],
-                "σ_jack by pixel", "x, µm", "σ", sub)
-        self._save(out_dir, f"11c-{tag}-beamlet-err.svg", fig)
-        ys_um = [m_to_um(y) for y in screen.ys()]
-        for iy in range(ny):
-            for ix in range(nx):
-                sink({"stage": tag, "pixel": iy * nx + ix,
-                      "x_um": xs_um[ix], "y_um": ys_um[iy],
-                      "mu": maps["mu"][iy][ix],
-                      "mu_err": maps["mu_err"][iy][ix],
-                      "dubious": bool(maps["dubious"][iy][ix]),
-                      "I": maps["intensity"][iy][ix],
-                      "n_rays": int(maps["density"][iy][ix])})
-        boundary = maps.get("loo_boundary")
-        if boundary is not None:   # deterministic: part of the scientific result
-            report.append(
-                f"- LOO-threshold boundary pixels (band {boundary['band_rel']:.3e}·I): "
-                f"{boundary['count']}"
-                + (f"; first {boundary['pixels']}" if boundary["count"] else ""))
-        diag = res.get("diagnostics")
-        if diag:   # run diagnostics: not part of the scientific result
-            t, pk = diag["timers"], diag["peak_rss"]
-            report.append(
-                f"- jobs: {diag['jobs']}; scene wall {t['scene']:.1f} s (allocation "
-                f"{t['allocation']:.1f} s, deposit {t['deposit']:.1f} s, merge "
-                f"{t['merge']:.1f} s, jackknife {t['jackknife']:.1f} s); peak RSS master "
-                f"so far {pk['master'] / 2 ** 30:.2f} GiB, worker max "
-                f"{pk['worker_max'] / 2 ** 30:.2f} GiB (self-reported)")
-        report.append(f"- time: {res['seconds']:.1f} s")
-        self.report += report
-
     # ------------------------------------------------------------- stage 14
 
     def _stage14(self, out_dir, stage14_paths):
@@ -829,8 +586,6 @@ class Simulation:
                      f"{', '.join(cfg.validate_methods)} vs "
                      f"{cfg.validate_reference} reference",
                      lambda o, r, p: self._stage9(o), "capillary"),
-            11: Stage("Stage 11: beamlet estimator — elliptic phase spots (Γ tensor, general astigmatism)",
-                      lambda o, r, p: self._stage11(o), "any", rays=True),
             14: Stage("Stage 14: exact disk-backed delete-one-mode jackknife",
                       lambda o, r, p: self._stage14(o, p), "capillary", late=True,
                       preflight=preflight_stage14_output),
@@ -1000,8 +755,8 @@ class Simulation:
         """Run stages from recorded rays archives (v3 directories) — no
         tracing at all.
 
-        Any streaming stage replays (11 and 14; stage 9 validates
-        live tracers and is refused).
+        Every stage but 9 replays (stage 9 validates live tracers and is
+        refused).
         The spectrum and the material may differ from the recording — rays
         are energy-free; the trace geometry, seed and budgets must match it,
         while screens may differ: arrivals re-project from the recorded plane.

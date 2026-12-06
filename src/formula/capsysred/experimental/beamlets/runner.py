@@ -8,7 +8,7 @@ import time
 from array import array
 from types import SimpleNamespace
 
-from .._contracts import _screen_spec
+from ...stages._contracts import _screen_spec
 from ...native import exact_accumulator
 from ...shared.progress import Progress
 from ...rays import metadata_equal, recorded_plane, require_full_rows, scene_stream

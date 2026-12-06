@@ -29,7 +29,7 @@ masked.  An assumption, not a bound.  No certified bound is claimed: lifting the
 into a boundary layer gives a residual above the field norm even for the exact Dirichlet
 field at grazing incidence, so the defects are reported as indicators.
 
-Usage: python -m formula.capsysred.stages.beamlets.defect SCENE.yaml ARCHIVE -o OUT
+Usage: python -m formula.capsysred.experimental.beamlets.defect SCENE.yaml ARCHIVE -o OUT
          [--scan w0_um:waist_z,...] [--rays N] [--sections S] [--modes M] [--jobs J]
          [--glass] [--mask OUT11/mu-beamlet.jsonl]
 Rows: OUT/stage11-defect/modes.jsonl (one per launch and mode), defect.json (summary),
@@ -55,8 +55,8 @@ from ...shared.apertures import entrance_bore_ids
 from ...surfaces import CapillaryBundle
 from ...fresnel import FloatLineAmplitudes
 from .field import _launch, _reference_pixel
-from .._contracts import _screen_spec
-from .._defect_common import (
+from ...stages._contracts import _screen_spec
+from ...stages._defect_common import (
     _channel,
     _disc,
     _shape,
@@ -68,7 +68,7 @@ from .._defect_common import (
     uniform_mask,
     wall_distance,
 )
-from .. import bound_modal
+from ...stages import bound_modal
 
 RESULT_DIR = "stage11-defect"
 DEFAULTS = {"rays": 50000, "sections": 60, "ring_step": 0.5e-6, "window": 4.0,

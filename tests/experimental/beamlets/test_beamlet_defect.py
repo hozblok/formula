@@ -8,8 +8,8 @@ import math
 import numpy as np
 import pytest
 
-from formula.capsysred.stages.beamlets.gamma import propagate
-from formula.capsysred.stages.beamlets import defect as D
+from formula.capsysred.experimental.beamlets.gamma import propagate
+from formula.capsysred.experimental.beamlets import defect as D
 from formula.capsysred.surfaces import CapillaryBundle
 
 LAM = 12.398419843320026e-10 / 8.048
@@ -60,7 +60,7 @@ def test_entrance_defect_shrinks_with_the_kernel():
 def _flat_wall_pair(w0):
     """A ray bouncing once on the flat face x = +a of a square bore, launched with waist w0:
     the segments, the face, the hit z, the source z and the Fresnel constants."""
-    from formula.capsysred.simulation import Simulation
+    from formula.capsysred.experimental.simulation import ExperimentalSimulation as Simulation
     raw = {"precision": 32, "energy_kev": 8.048, "seed": 1,
            "capillary": {"bores": [{"center": [0.0, 0.0], "radius": 5e-6, "sides": 4}], "z0": 0.0, "z1": 0.2,
                          "source": {"shape": "gaussian", "size": 1e-7, "position": [0.0, 0.0, -0.5],
@@ -123,7 +123,7 @@ def test_glass_form_cancels_the_pair_with_its_fresnel_coefficient():
 
 def test_exit_tails_vanish_without_bounces():
     """A straight ray has one (final) segment: no tails on the exit plane."""
-    from formula.capsysred.simulation import Simulation
+    from formula.capsysred.experimental.simulation import ExperimentalSimulation as Simulation
     raw = {"precision": 32, "energy_kev": 8.048, "seed": 1,
            "capillary": {"bores": [{"center": [0.0, 0.0], "radius": 5e-6}], "z0": 0.0, "z1": 0.2,
                          "source": {"shape": "gaussian", "size": 1e-7, "position": [0.0, 0.0, -0.5],
@@ -191,7 +191,7 @@ def test_uniform_mask_formula():
 
 def test_mask_rows_of_a_stage11_map(tmp_path):
     import json
-    from formula.capsysred.simulation import Simulation
+    from formula.capsysred.experimental.simulation import ExperimentalSimulation as Simulation
     raw = {"precision": 32, "energy_kev": 8.048, "seed": 1,
            "capillary": {"bores": [{"center": [0.0, 0.0], "radius": 5e-6}], "z0": 0.0, "z1": 0.2,
                          "source": {"shape": "gaussian", "size": 1e-7, "position": [0.0, 0.0, -0.5],
@@ -261,7 +261,7 @@ def test_modal_bound_of_a_single_beam_in_a_square_bore():
 
 def test_run_defect_publishes_the_bound(tmp_path):
     # a traced straight bore: every mode carries the bound, the summary its rms and argmin
-    from formula.capsysred.simulation import Simulation
+    from formula.capsysred.experimental.simulation import ExperimentalSimulation as Simulation
     from tests.test_capsysred import _record
     raw = {"precision": 32, "energy_kev": 8.048, "seed": 1,
            "capillary": {"bores": [{"center": [0.0, 0.0], "radius": 5e-6}], "z0": 0.0, "z1": 0.2,
@@ -291,7 +291,7 @@ def test_certified_mask_transfer(tmp_path):
     # (uniform in the cell), on the exit plane through the cell concentration; the heuristic
     # mask stays beside it
     import json
-    from formula.capsysred.simulation import Simulation
+    from formula.capsysred.experimental.simulation import ExperimentalSimulation as Simulation
     raw = {"precision": 32, "energy_kev": 8.048, "seed": 1,
            "capillary": {"bores": [{"center": [0.0, 0.0], "radius": 5e-6}], "z0": 0.0, "z1": 0.2,
                          "source": {"shape": "gaussian", "size": 1e-7, "position": [0.0, 0.0, -0.5],
