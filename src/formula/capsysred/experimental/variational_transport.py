@@ -6,7 +6,7 @@ import numpy as np
 
 from ...formula import NumberContext
 from ..config import _bore
-from ..shared.apertures import (
+from .apertures import (
     bore_inside, entrance_bore_ids, is_polygon, polygon_apothems, polygon_faces,
 )
 from ..shared.types import (

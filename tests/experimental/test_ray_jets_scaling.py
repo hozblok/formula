@@ -2,7 +2,7 @@
 
 import pytest
 
-from formula.capsysred.stages._ray_jets import Hit, Surface, transport_ray
+from formula.capsysred.experimental._ray_jets import Hit, Surface, transport_ray
 
 
 _SCALES = ("1e400", "-1e400", "1e-400", "-1e-400")

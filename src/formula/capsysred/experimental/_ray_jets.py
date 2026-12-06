@@ -6,7 +6,7 @@ several seed sets recover the complete two-parameter Taylor polynomial of degree
 Examples::
 
     from formula import NumberContext
-    from formula.capsysred.stages._ray_jets import Hit, Surface, transport_ray
+    from formula.capsysred.experimental._ray_jets import Hit, Surface, transport_ray
     from formula.capsysred.surfaces import ImplicitWall, Mirror
     from formula.capsysred.walls.wall_cylinder import CylinderWall
     from formula.capsysred.walls.wall_funnel import FunnelWall
@@ -84,7 +84,7 @@ from ..shared.implicit_surface import Surface
 from ..shared.jets import _Algebra, _Jet
 from ..shared.nums import vadd, vdot, vnorm, vscale, vsub, vunit
 from ..shared.types import _GRAZING_SIN_MIN, _RAY_POSITION_TOL_M
-from ..shared.validation import finite_vector
+from .validation import finite_vector
 from ..surfaces import ImplicitWall, Mirror
 from ..walls.wall_cylinder import CylinderWall
 from ..walls.wall_funnel import FunnelWall

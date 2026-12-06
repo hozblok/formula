@@ -11,7 +11,7 @@ import time
 import numpy as np
 from scipy.spatial import cKDTree
 
-from ...shared.apertures import entrance_bore_ids
+from ..apertures import entrance_bore_ids
 from .phase import fit_phase_gradient
 from .._archive_common import _archive_contract, _dump, _fresnel_product
 

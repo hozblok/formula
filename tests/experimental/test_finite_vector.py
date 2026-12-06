@@ -2,7 +2,7 @@
 
 import pytest
 
-from formula.capsysred.shared.validation import finite_vector
+from formula.capsysred.experimental.validation import finite_vector
 
 
 @pytest.mark.parametrize("value", [[1, "2.5", -3], (1, "2.5", -3), iter([1, "2.5", -3])])

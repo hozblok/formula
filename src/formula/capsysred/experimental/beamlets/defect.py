@@ -51,7 +51,7 @@ from ... import rays_v3
 from .gamma import bounce_lenses, reflect
 from ...rays import recorded_screen_z
 from ...screen import ScreenGrid
-from ...shared.apertures import entrance_bore_ids
+from ..apertures import entrance_bore_ids
 from ...surfaces import CapillaryBundle
 from ...fresnel import FloatLineAmplitudes
 from .field import _launch, _reference_pixel

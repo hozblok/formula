@@ -4,7 +4,7 @@ import math
 
 import numpy as np
 
-from .types import _APERTURE_REL_TOL
+from ..shared.types import _APERTURE_REL_TOL
 
 
 def is_polygon(bore):

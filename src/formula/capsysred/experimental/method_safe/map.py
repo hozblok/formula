@@ -30,7 +30,7 @@ def _implementation_hashes():
             ("method_safe/map.py", "method_safe/field.py", "variational_transport.py",
              "archive_samples.py", "method_safe/runner.py", "method_safe/phase_audit.py",
              "_map_common.py", "_archive_common.py",
-             "../shared/apertures.py", "../shared/types.py")}
+             "apertures.py", "../shared/types.py")}
 
 
 def debiased_observables(field, self_intensity, self_cross, prefix_n, reference):

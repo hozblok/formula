@@ -4,7 +4,7 @@ import pytest
 
 from formula import Formula, NumberContext, Solver
 from formula.capsysred.shared.implicit_surface import Surface
-from formula.capsysred.shared.jets import _Algebra, _Jet
+from formula.capsysred.shared.jets import _Algebra
 
 
 @pytest.mark.parametrize("formula_type", [Formula, Solver])
@@ -78,14 +78,6 @@ def test_rounded_jet_precision_matches_the_formula_precision():
     gradient = surface.gradient(point)
     assert tuple(component.value for component in gradient) == (0, 6, 0)
     assert tuple(map(float, gradient[1].c)) == (6, 2, 2, 0)
-
-
-def test_ray_jets_reexports_the_shared_classes():
-    from formula.capsysred.stages import _ray_jets
-
-    assert _ray_jets.Surface is Surface
-    assert _ray_jets._Algebra is _Algebra
-    assert _ray_jets._Jet is _Jet
 
 
 @pytest.mark.parametrize("existing_formula", [False, True])

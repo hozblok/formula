@@ -45,7 +45,7 @@ import time
 import numpy as np
 
 from ... import rays_v3
-from ...shared.apertures import entrance_bore_ids
+from ..apertures import entrance_bore_ids
 from ...shared.types import _RAY_POSITION_TOL_M, _WALL_SURFACE_TOL_M
 from ..variational_transport import (
     _transport_wall,
