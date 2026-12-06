@@ -526,8 +526,8 @@ def test_beamlet_deposit_implicit_multibore():
 def test_stage11_funnel_bore_runs(tmp_path):
     # taper: bore radius shrinks 6 -> ~4.2 um over 5 cm; stage 11 must
     # deposit finite maps with the funnel meridional lens engaged
-    sim = _cap_sim([{"center": [0.0, 0.0], "radius": 6.0e-6,
-                     "funnel": {"g": [0.0, 0.0], "f": [-6.0, 0.0]}}])
+    sim = Simulation.from_dict(_cap_sim([{"center": [0.0, 0.0], "radius": 6.0e-6,
+                                          "funnel": {"g": [0.0, 0.0], "f": [-6.0, 0.0]}}]).cfg.raw)
     _record(sim, str(tmp_path))
     sim.run(str(tmp_path), stages=[11])
     maps = sim.results["beamlet:capillary"]["maps"]
