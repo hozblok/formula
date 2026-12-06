@@ -1,0 +1,240 @@
+"""The CAPSYSred driver with the experimental stages.
+
+Stage 2 (free space) pushes the ray stream through the jackknife estimator
+(optic = None); stage 3 is the deterministic free-space reference.
+"""
+
+import json
+import math
+import os
+
+from .. import render
+from ..shared.common import log as _log
+from ..shared.format import mm, um
+from ..shared.units import m_to_um
+from ..shared.utils import flat as _flat
+from ..simulation import Simulation, Stage
+from ..stages import analytic
+from .jackknife import run_jack_stage
+
+
+class ExperimentalSimulation(Simulation):
+    KNOWN_STAGES = tuple(sorted(Simulation.KNOWN_STAGES + (2, 3)))
+    REPLAY_DEFAULTS = {"free": 2, **Simulation.REPLAY_DEFAULTS}
+
+    def _stages(self) -> dict[int, Stage]:
+        return {
+            **super()._stages(),
+            2: Stage("Stage 2: |μ| without optics (jackknife estimator, same tracer)",
+                     lambda o, r, p: self._stage2(o), "free", rays=True),
+            3: Stage("Stage 3: van Cittert–Zernike analytics",
+                     lambda o, r, p: self._stage3(o, self.results["free"]), "free", needs=2),
+        }
+
+    def _default_stages(self) -> set[int]:
+        wanted = super()._default_stages()
+        if self.cfg.free_source is not None:
+            wanted.update((2, 3))
+        return wanted
+
+    # ------------------------------------------------------------- stage 2+3
+
+    def _stage2(self, out_dir):
+        """Free space through the jackknife estimator, optic = None."""
+        self.jack_rows = []
+        res = run_jack_stage(self, "2 without optics (MC)", "free",
+                             self.cfg.free_source, self.cfg.free_screen,
+                             None, self._aim_free)
+        self.results["free"] = res
+        self._jack_outputs(out_dir, "02", "free", res)
+        return res
+
+    def _stage3(self, out_dir, res_free):
+        screen, maps = res_free["screen"], res_free["maps"]
+        row = maps["ref_pixel"] // screen.nx
+        xs = screen.xs()
+        xs_um = [m_to_um(x) for x in xs]
+        ref_xy = screen.pixel_xy(maps["ref_pixel"])
+        src = res_free["src_cfg"]
+        dist = float(screen.z) - float(src.position[2])
+        lam_f = float(self.lam)
+        mu_th = [analytic.vcz_mu(x - ref_xy[0], src.shape, float(src.size),
+                                 lam_f, dist) for x in xs]
+        mu_row, err_row = maps["mu"][row], maps["mu_err"][row]
+        rms = analytic.rms_diff(mu_row, mu_th)
+        if src.shape == "gaussian":
+            xi = lam_f * dist / (2.0 * math.pi * float(src.size))
+            note = f"ξ = λD/(2πσ) = {m_to_um(xi):.3f} µm;  "
+        else:
+            xi, note = None, ""
+        sub = (f"{note}RMS(MC − analytics) = {rms:.3f};  source: {src.shape}, "
+               f"{um(src.size)}, D = {mm(dist)}")
+        series = [{"xs": xs_um, "ys": mu_row, "label": "MC |μ| ± σ_jack",
+                   "lo": [max(m - e, 0.0) for m, e in zip(mu_row, err_row)],
+                   "hi": [min(m + e, 1.0) for m, e in zip(mu_row, err_row)]},
+                  {"xs": xs_um, "ys": mu_th, "label": "van Cittert–Zernike analytics",
+                   "dash": "6,4"}]
+        dub_i = [i for i, d in enumerate(maps["dubious"][row]) if d > 0]
+        if dub_i:
+            series.append({"xs": [xs_um[i] for i in dub_i],
+                           "ys": [mu_row[i] for i in dub_i],
+                           "label": "don't trust: σ_jack>1 / pinned at clamp",
+                           "color": "#ff7f0e", "dots": True})
+        fig = render.line_chart(
+            series, "Degree of coherence: analytics vs MC (without optics)",
+            "x on screen, µm", "|μ|", sub,
+            vlines=[(m_to_um(ref_xy[0]), "ref")], w=760)
+        self._save(out_dir, "03-free-analytic-vs-mc.svg", fig)
+        self.report += [
+            "## Stage 3 — van Cittert–Zernike analytics",
+            f"- RMS(|μ|_MC − |μ|_vCZ) = {rms:.4f}" + (f", ξ = {m_to_um(xi):.3f} µm" if src.shape == "gaussian" else ""),
+        ]
+
+    def _jack_outputs(self, out_dir, tag, scene, res):
+        """Jackknife scene outputs: figures, report section, mu-jack.jsonl rows."""
+        maps, screen, st = res["maps"], res["screen"], res["stats"]
+        nx, ny = screen.nx, screen.ny
+        n_lit = sum(1 for d in _flat(maps["density"]) if d > 0)
+        solid = [i for i, v in enumerate(_flat(maps["solid"])) if v > 0]
+        n_dub = sum(1 for v in _flat(maps["dubious"]) if v > 0)
+        flat_err = _flat(maps["mu_err"])
+        errs = [flat_err[i] for i in solid]
+        med_err = sorted(errs)[len(errs) // 2] if errs else 0.0
+        limit = 1.0 / math.sqrt(res["n_modes"])
+        ref_xy = screen.pixel_xy(maps["ref_pixel"])
+        sub = (f"{res['n_modes']} modes × {res['n_rays']} rays; "
+               f"σ_jack median {med_err:.3f}; statistical limit |μ| ≈ {limit:.2f}; "
+               f"solid px {len(solid)} of {n_lit} lit")
+        if ny > 1:
+            extent = (m_to_um(screen.x0f), m_to_um(screen.x0f + screen.exf),
+                      m_to_um(screen.y0f), m_to_um(screen.y0f + screen.eyf))
+            mark = (m_to_um(ref_xy[0]), m_to_um(ref_xy[1]))
+            trust = [[1.0 if s > 0 and d == 0 else (0.5 if d > 0 else 0.0)
+                      for s, d in zip(s_row, d_row)]
+                     for s_row, d_row in zip(maps["solid"], maps["dubious"])]
+            fig = render.hstack([
+                render.heatmap(maps["mu"], extent,
+                               "|μ(P, P_ref)| (jackknife)",
+                               "x, µm", "y, µm", sub, "|μ|",
+                               mark=mark, vmax=1.0, w=430, equal=True),
+                render.heatmap(maps["mu_err"], extent, "σ_jack(P)",
+                               "x, µm", "y, µm", "", "σ_jack", w=430, equal=True),
+                render.heatmap(trust, extent, "trust: 1 ok · ½ don't · 0 none",
+                               "x, µm", "y, µm",
+                               "½: σ_jack>1, pinned at |μ|=1, or no usable data; 0: no pairs",
+                               "trust", vmax=1.0, w=430, equal=True)])
+            self._save(out_dir, f"{tag}-{scene}-jack-mu.svg", fig)
+            # y ≈ 0 slice of the three maps: |μ| ± σ_jack, σ_jack, trust
+            iy0 = min(range(ny), key=lambda j: abs(screen.ys()[j]))
+            y0_um = m_to_um(screen.ys()[iy0])
+            xs_um = [m_to_um(x) for x in screen.xs()]
+            row_mu, row_err = maps["mu"][iy0], maps["mu_err"][iy0]
+            dub_i = [i for i, d in enumerate(maps["dubious"][iy0]) if d > 0]
+            mu_series = [{"xs": xs_um, "ys": row_mu, "label": "jackknife |μ| ± σ_jack",
+                          "lo": [max(m - e, 0.0) for m, e in zip(row_mu, row_err)],
+                          "hi": [min(m + e, 1.0) for m, e in zip(row_mu, row_err)]}]
+            err_series = [{"xs": xs_um, "ys": row_err, "label": "σ_jack"},
+                          {"xs": xs_um, "ys": [limit] * nx,
+                           "label": "1/√N_modes", "dash": "2,3"}]
+            if dub_i:
+                xd = [xs_um[i] for i in dub_i]
+                mu_series.append({"xs": xd, "ys": [row_mu[i] for i in dub_i],
+                                  "label": "don't trust: σ_jack>1 / pinned at clamp",
+                                  "color": "#d62728", "dots": True})
+                err_series.append({"xs": xd, "ys": [row_err[i] for i in dub_i],
+                                   "label": "don't trust",
+                                   "color": "#d62728", "dots": True})
+            vl = [(m_to_um(ref_xy[0]), "ref")] if maps["ref_pixel"] // nx == iy0 else []
+            fig = render.hstack([
+                render.line_chart(mu_series, "|μ(P, P_ref)| ± σ_jack", "x, µm",
+                                  "|μ|", f"slice y = {y0_um:.2f} µm",
+                                  vlines=vl, w=430),
+                render.line_chart(err_series, "σ_jack(x)", "x, µm", "σ_jack",
+                                  f"slice y = {y0_um:.2f} µm", w=430),
+                render.line_chart([{"xs": xs_um, "ys": trust[iy0]}],
+                                  "trust: 1 ok · ½ don't · 0 none", "x, µm",
+                                  "trust", f"slice y = {y0_um:.2f} µm", w=430)])
+            self._save(out_dir, f"{tag}a-{scene}-jack-slice.svg", fig)
+            fig = render.hstack([
+                render.heatmap(maps["intensity"], extent, "intensity",
+                               "x, µm", "y, µm", sub, "I, arb. units",
+                               w=430, equal=True),
+                render.heatmap(maps["density"], extent, "rays per pixel",
+                               "x, µm", "y, µm", "", "rays", w=430, equal=True)])
+            self._save(out_dir, f"{tag}b-{scene}-jack-intensity.svg", fig)
+            if res.get("scatter"):
+                self._save(out_dir, f"{tag}d-{scene}-ray-scatter.svg",
+                           render.ray_scatter(res["scatter"].counts,
+                                              res["scatter"].extent_um(),
+                                              f"{scene}: ray locations on screen",
+                                              "x, µm", "y, µm", sub))
+        else:
+            xs_um = [m_to_um(x) for x in screen.xs()]
+            row_mu, row_err = maps["mu"][0], maps["mu_err"][0]
+            dub_i = [i for i, d in enumerate(maps["dubious"][0]) if d > 0]
+            series = [{"xs": xs_um, "ys": row_mu, "label": "jackknife |μ| ± σ_jack",
+                       "lo": [max(m - e, 0.0) for m, e in zip(row_mu, row_err)],
+                       "hi": [min(m + e, 1.0) for m, e in zip(row_mu, row_err)]}]
+            if dub_i:
+                series.append({"xs": [xs_um[i] for i in dub_i],
+                               "ys": [row_mu[i] for i in dub_i],
+                               "label": "don't trust: σ_jack>1 / pinned at clamp",
+                               "color": "#d62728", "dots": True})
+            fig = render.line_chart(series,
+                                    "|μ(x, x_ref)| with jackknife errors",
+                                    "x, µm", "|μ|", sub,
+                                    vlines=[(m_to_um(ref_xy[0]), "ref")], w=760)
+            self._save(out_dir, f"{tag}-{scene}-jack-mu.svg", fig)
+            err_series = [{"xs": xs_um, "ys": row_err, "label": "σ_jack"},
+                          {"xs": xs_um, "ys": [limit] * nx,
+                           "label": "1/√N_modes", "dash": "2,3"}]
+            if dub_i:
+                err_series.append({"xs": [xs_um[i] for i in dub_i],
+                                   "ys": [row_err[i] for i in dub_i],
+                                   "label": "don't trust",
+                                   "color": "#d62728", "dots": True})
+            fig = render.line_chart(
+                err_series, "jackknife error by pixel", "x, µm", "σ_jack", sub)
+            self._save(out_dir, f"{tag}a-{scene}-jack-err.svg", fig)
+            imax = max(maps["intensity"][0]) or 1.0
+            dmax = max(maps["density"][0]) or 1.0
+            fig = render.line_chart(
+                [{"xs": xs_um, "ys": [v / imax for v in maps["intensity"][0]],
+                  "label": "intensity / max"},
+                 {"xs": xs_um, "ys": [v / dmax for v in maps["density"][0]],
+                  "label": "rays / max", "dash": "6,4"}],
+                "intensity and ray density", "x, µm", "normalized", sub)
+            self._save(out_dir, f"{tag}b-{scene}-jack-intensity.svg", fig)
+        xs_um_all = [m_to_um(x) for x in screen.xs()]
+        ys_um_all = [m_to_um(y) for y in screen.ys()]
+        for iy in range(ny):
+            for ix in range(nx):
+                self.jack_rows.append({
+                    "stage": scene, "pixel": iy * nx + ix,
+                    "x_um": xs_um_all[ix], "y_um": ys_um_all[iy],
+                    "mu": maps["mu"][iy][ix], "mu_err": maps["mu_err"][iy][ix],
+                    "I": maps["intensity"][iy][ix],
+                    "n_rays": int(maps["density"][iy][ix]),
+                    "solid": bool(maps["solid"][iy][ix]),
+                    "dubious": bool(maps["dubious"][iy][ix])})
+        path = os.path.join(out_dir, "mu-jack.jsonl")
+        with open(path, "w", encoding="utf-8") as fh:
+            for row in self.jack_rows:
+                fh.write(json.dumps(row) + "\n")
+        if "mu-jack.jsonl" not in self.files:
+            self.files.append("mu-jack.jsonl")
+        _log("  → mu-jack.jsonl")
+        below = (100.0 * sum(1 for e in errs if e < limit) / len(errs)
+                 if errs else 0.0)
+        self.report += [
+            f"## Stage {int(tag)} — jackknife estimator [{scene}]",
+            f"- {res['n_modes']} modes × {res['n_rays']} rays; on screen {st['screen']:,} of {st['emitted']:,}",
+            f"- rays: {'reused from the rays file' if res['rays_from'] == 'file' else 'traced'}",
+            f"- solid pixels (≥2 same-mode rays, |μ| estimable): {len(solid)} of {n_lit} lit; "
+            "the rest are masked to μ = σ_jack = 0",
+            f"- don't-trust estimates on solid px (σ_jack > 1, pinned at |μ| = 1 with σ_jack = 0, "
+            f"or no usable jackknife/cross data): {n_dub} of {len(solid)}",
+            f"- σ_jack on solid pixels: median {med_err:.4f}, max {max(errs, default=0.0):.4f}; "
+            f"{below:.0f}% below the 1/√N limit ({limit:.3f})",
+            f"- time: {res['seconds']:.1f} s",
+        ]

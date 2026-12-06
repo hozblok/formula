@@ -6,7 +6,7 @@ from __future__ import annotations
 import pytest
 import yaml
 
-from formula.capsysred import Simulation
+from formula.capsysred.experimental.simulation import ExperimentalSimulation as Simulation
 from formula.capsysred.trace_v3 import trace as trace_v3
 
 Z_SOURCE, Z_REC, Z_FAR = -0.08, 0.06, 0.09
