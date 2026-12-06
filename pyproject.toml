@@ -12,7 +12,7 @@ build = "cp311-* cp312-* cp313-*"
 skip = "*-musllinux_*"
 build-verbosity = 1
 test-extras = ["test"]
-test-command = "python -m pytest --verbose {project}/tests"
+test-command = "python -m pytest --verbose {project}/tests --ignore={project}/tests/experimental"
 
 [tool.cibuildwheel.macos]
 # arm64 only: finufft publishes no macOS x86_64 wheel, so the tests cannot run there.

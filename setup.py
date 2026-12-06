@@ -85,8 +85,13 @@ EXT_MODULES = [
 ]
 
 CAPSYSRED_DEPS = ["PyYAML"]
-CAPSYSRED_NUMERIC_DEPS = CAPSYSRED_DEPS + ["numpy", "scipy", "finufft>=2.5,<3"]
-TEST_DEPS = ["pytest"] + CAPSYSRED_NUMERIC_DEPS
+CAPSYSRED_NUMERIC_DEPS = CAPSYSRED_DEPS + ["numpy>=2", "scipy>=1.13"]
+# finufft: stage 18 of formula.capsysred.experimental, tested by the test workflows
+TEST_DEPS = ["pytest"] + CAPSYSRED_NUMERIC_DEPS + ["finufft>=2.5,<3"]
+
+# formula.capsysred.experimental is built only with FORMULA_EXPERIMENTAL=1 (the test workflows)
+EXPERIMENTAL = [] if os.environ.get("FORMULA_EXPERIMENTAL") == "1" else [
+    "formula.capsysred.experimental", "formula.capsysred.experimental.*"]
 
 README_PATH = os.path.join(CURRENT_DIR, "README.md")
 if os.path.exists(README_PATH):
@@ -118,7 +123,7 @@ setup(
     ext_modules=EXT_MODULES,
     extras_require={
         "capsysred": CAPSYSRED_DEPS,
-        # stages 16, 17, 18 and the stage-11 defect scan
+        # stages 16 and 20
         "capsysred-numeric": CAPSYSRED_NUMERIC_DEPS,
         "test": TEST_DEPS,
         "dev": TEST_DEPS,
@@ -129,7 +134,7 @@ setup(
     name="formula",
     package_dir={"": "src"},
     package_data={"formula.henke": ["*.nff"]},
-    packages=find_packages(where="src"),
+    packages=find_packages(where="src", exclude=EXPERIMENTAL),
     python_requires=">=3.11, <4",
     url="https://github.com/hozblok/formula",
     version=__version__,

@@ -2,6 +2,8 @@ recursive-include boost_headers *.hpp *.cpp *.h
 recursive-include src/cpp *.hpp *.cpp
 recursive-include src/formula *.py *.nff
 recursive-include tests *.py
+prune src/formula/capsysred/experimental
+prune tests/experimental
 include LICENSE
 include README.md
 include pyproject.toml
