@@ -10,7 +10,7 @@ import pytest
 from formula.capsysred.experimental.simulation import ExperimentalSimulation as Simulation
 from formula.capsysred.spectrum import spectral_lines
 from formula.formula import NumberContext
-from formula.capsysred.stages.analytic import vcz_mu
+from formula.capsysred.experimental.analytic import vcz_mu
 from formula.capsysred.surfaces import CapillaryBundle
 
 from tests.test_capsysred import (CAPILLARY_SOURCE, FREE_SOURCE, TINY, _cap_sim, _IMPLICIT_PAIR,
@@ -260,7 +260,7 @@ def test_stage11_beamlet_point_source_fully_coherent(tmp_path):
 
 def test_stage11_beamlet_gaussian_matches_vcz(tmp_path):
     # extended gaussian source: the beamlet |mu| row must track the vCZ curve
-    from formula.capsysred.stages.analytic import rms_diff
+    from formula.capsysred.experimental.analytic import rms_diff
     sim = Simulation.from_dict({
         "screen": {"nx": 41},
         "free": {"source": {
@@ -2504,3 +2504,8 @@ def test_stage11_repeated_jsonl_write_failure_still_cleans_up(tmp_path, monkeypa
     left = sorted(p.name for p in out.iterdir())
     assert not any(n.startswith(("11", "stage11-", "mu-beamlet")) for n in left), left
     assert samplers and not samplers[0].is_alive()
+
+
+def test_vcz_reference_sane():
+    assert vcz_mu(0.0, "gaussian", 2e-6, 1.55e-10, 0.14) == 1.0
+    assert vcz_mu(5e-6, "gaussian", 2e-6, 1.55e-10, 0.14) < 0.1

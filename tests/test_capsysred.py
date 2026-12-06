@@ -8,7 +8,6 @@ import math
 import pytest
 
 from formula.capsysred import Simulation
-from formula.capsysred.stages.analytic import vcz_mu
 from formula.capsysred.shared.nums import lift, text, vunit
 from formula.capsysred.spectrum import spectral_lines, wavevector
 from formula.capsysred.surfaces import CapillaryBundle, Mirror, engine_hit_t
@@ -528,11 +527,6 @@ def test_bore_config_validation():
     ):
         with pytest.raises(ValueError):
             _cap_sim([good, bad])
-
-
-def test_vcz_reference_sane():
-    assert vcz_mu(0.0, "gaussian", 2e-6, 1.55e-10, 0.14) == 1.0
-    assert vcz_mu(5e-6, "gaussian", 2e-6, 1.55e-10, 0.14) < 0.1
 
 
 # --------------------------------------------- quartic solver & tolerance kit

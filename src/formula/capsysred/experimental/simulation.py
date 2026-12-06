@@ -21,7 +21,7 @@ from ..shared.units import m_to_um, rad_to_urad
 from ..shared.utils import flat as _flat
 from ..simulation import Simulation, Stage
 from ..surfaces import CapillaryBundle
-from ..stages import analytic
+from . import analytic
 from .altcoh import run_alt_stage
 from .beamlets.publication import STAGING_PREFIX, publish_stage11, refuse_stage11_leftovers
 from .beamlets.workers import PeakSampler, _peak_rss, preflight_stage11
