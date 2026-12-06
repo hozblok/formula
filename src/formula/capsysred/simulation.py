@@ -22,7 +22,6 @@ from .stages.beamlets.workers import PeakSampler, _peak_rss, preflight_stage11
 from .stages.beamlets.runner import run_beamlet_stage
 from .env import Env
 from .shared.common import log as _log
-from .stages.sketch import run_sketch_stage
 from .stages.stage14 import preflight_stage14_output, run_stage14
 from .stages.validate import METHOD_LABELS, run_validate_stage
 from .config import Config, load
@@ -43,7 +42,7 @@ from .shared.physics_constants import FRESNEL_PROBE_THETA
 from .shared.units import (
     m_to_angstrom, m_to_um, rad_to_mrad)
 
-KNOWN_STAGES = (1, 8, 9, 11, 14, 16, 17, 18, 20)
+KNOWN_STAGES = (1, 9, 11, 14, 16, 17, 18, 20)
 
 
 class Stage(NamedTuple):
@@ -330,99 +329,6 @@ class Simulation:
         # to-scale twin: real geometry, 10 traced rays, dimensioned axes
         G = schematic.build_geometry(cfg, "capillary")
         self._save(out_dir, "01a-scheme-traced.svg", schematic.compose(G))
-
-    # ------------------------------------------------------------- stage 8
-
-    def _stage8(self, out_dir):
-        """Streaming sketch of W (methods §3.10): pairwise reference column +
-        Nystrom column + coherent-mode spectrum, 2D screens supported."""
-        cap = self.cfg.capillary
-        scenes = []
-        if self.cfg.free_source is not None:
-            scenes.append(
-                ("free", "8 sketch free (MC)", self.cfg.free_source,
-                 self.cfg.free_screen, None, self._aim_free))
-        if cap is not None:
-            scenes.append(
-                ("capillary", "8 sketch capillary (MC)", cap.source, cap.screen,
-                 CapillaryBundle(cap.bores, cap.z0, cap.z1),
-                 self._aim_capillary))
-        rows = []
-        for stage, label, src_cfg, scr_cfg, optic, aim_factory in scenes:
-            res = run_sketch_stage(self, label, stage, src_cfg, scr_cfg,
-                                   optic, aim_factory)
-            self.results[f"sketch:{stage}"] = res
-            maps, screen, st = res["maps"], res["screen"], res["stats"]
-            rms_engine = None
-            num = self.results.get("free") if stage == "free" else None   # stage 2, same rays
-            if num is not None:
-                mask = _flat(maps["solid"])   # knife pixels: junk either way
-                pairs = [(a, b) for a, b, s in zip(_flat(maps["mu_pair"]),
-                                                   _flat(num["maps"]["mu"]), mask) if s]
-                rms_engine = analytic.rms_diff([a for a, _ in pairs],
-                                               [b for _, b in pairs])
-            ref_xy = screen.pixel_xy(maps["ref_pixel"])
-            sub = (f"{res['n_modes']} modes × {res['n_rays']} rays; rank r = {maps['rank']}; "
-                   f"RMS pair↔sketch {maps['rms_pair_sketch']:.3f} on {maps['solid_px']} px")
-            if screen.ny > 1:
-                extent = (m_to_um(screen.x0f), m_to_um(screen.x0f + screen.exf),
-                          m_to_um(screen.y0f), m_to_um(screen.y0f + screen.eyf))
-                mark = (m_to_um(ref_xy[0]), m_to_um(ref_xy[1]))
-                figs = [render.heatmap(maps["mu_pair"], extent,
-                                       f"pairwise |μ(P, P_ref)| [{stage}]",
-                                       "x, µm", "y, µm", sub, "|μ|",
-                                       mark=mark, vmax=1.0, w=430, equal=True),
-                        render.heatmap(maps["mu_sketch"], extent,
-                                       f"sketch r={maps['rank']}",
-                                       "x, µm", "y, µm", "", "|μ|",
-                                       mark=mark, vmax=1.0, w=430, equal=True),
-                        render.heatmap(maps["mu_diff"], extent, "|pair − sketch|",
-                                       "x, µm", "y, µm", "", "Δ", w=430, equal=True)]
-                fig = render.hstack(figs)
-            else:
-                xs_um = [m_to_um(x) for x in screen.xs()]
-                fig = render.line_chart(
-                    [{"xs": xs_um, "ys": maps["mu_pair"][0], "label": "pairwise"},
-                     {"xs": xs_um, "ys": maps["mu_sketch"][0],
-                      "label": f"sketch r={maps['rank']}", "dash": "6,4"}],
-                    f"|μ(x, x_ref)| [{stage}]", "x, µm", "|μ|", sub,
-                    vlines=[(m_to_um(ref_xy[0]), "ref")], w=760)
-            self._save(out_dir, f"08-{stage}-sketch-mu.svg", fig)
-            lam = maps["lam"]
-            top = min(len(lam), 60)
-            l1 = lam[0] or 1.0
-            fig = render.line_chart(
-                [{"xs": list(range(1, top + 1)),
-                  "ys": [v / l1 for v in lam[:top]], "label": "λ_n / λ_1"}],
-                f"coherent-mode spectrum of the field [{stage}]",
-                "mode n", "λ_n / λ_1",
-                f"N_eff = {maps['neff']:.1f}; 99% of energy in {maps['n99']} modes; "
-                f"dark px {maps['dark_px']}", w=560)
-            self._save(out_dir, f"08-{stage}-sketch-spectrum.svg", fig)
-            ny, nx = screen.ny, screen.nx
-            for iy in range(ny):
-                for ix in range(nx):
-                    rows.append({"stage": stage, "pixel": iy * nx + ix,
-                                 "mu_pair": maps["mu_pair"][iy][ix],
-                                 "mu_sketch": maps["mu_sketch"][iy][ix],
-                                 "I": maps["intensity"][iy][ix]})
-            self.report += [
-                f"## Stage 8 — sketch estimator [{stage}]",
-                f"- {res['n_modes']} modes × {res['n_rays']} rays; on screen {st['screen']:,} of {st['emitted']:,}",
-                f"- rays: {'reused from the rays file' if res['rays_from'] == 'file' else 'traced'}",
-                f"- rank r = {maps['rank']}; RMS(|μ|_pair − |μ|_sketch) = {maps['rms_pair_sketch']:.4f} "
-                f"on {maps['solid_px']} solid px (dark: {maps['dark_px']})",
-                f"- mode spectrum: N_eff = {maps['neff']:.2f}, 99% of energy in {maps['n99']} modes",
-            ] + ([f"- RMS(|μ|_pair − |μ|_stage2) = {rms_engine:.2e} (same rays, solid px)"]
-                 if rms_engine is not None else []) + [
-                f"- time: {res['seconds']:.1f} s",
-            ]
-        path = os.path.join(out_dir, "mu-sketch.jsonl")
-        with open(path, "w", encoding="utf-8") as fh:
-            for row in rows:
-                fh.write(json.dumps(row) + "\n")
-        self.files.append("mu-sketch.jsonl")
-        _log("  → mu-sketch.jsonl")
 
     # ------------------------------------------------------------- stage 9
 
@@ -919,8 +825,6 @@ class Simulation:
         cfg = self.cfg
         return {
             1: Stage("Stage 1: simulation layout", lambda o, r, p: self._stage1(o)),
-            8: Stage("Stage 8: streaming sketch of W — column + mode spectrum",
-                     lambda o, r, p: self._stage8(o), "any", rays=True),
             9: Stage("Stage 9: hit-method cross-validation — "
                      f"{', '.join(cfg.validate_methods)} vs "
                      f"{cfg.validate_reference} reference",
@@ -1096,7 +1000,7 @@ class Simulation:
         """Run stages from recorded rays archives (v3 directories) — no
         tracing at all.
 
-        Any streaming stage replays (8, 11 and 14; stage 9 validates
+        Any streaming stage replays (11 and 14; stage 9 validates
         live tracers and is refused).
         The spectrum and the material may differ from the recording — rays
         are energy-free; the trace geometry, seed and budgets must match it,

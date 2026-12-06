@@ -739,7 +739,7 @@ def test_capillary_stage_preflight_rejects_missing_capillary_scene(
     assert not out.exists()
 
 
-@pytest.mark.parametrize("stage", [1, 8, 11])
+@pytest.mark.parametrize("stage", [1, 11])
 def test_scene_stage_preflight_rejects_empty_config(tmp_path, stage):
     sim = Simulation.from_dict({})
     out = tmp_path / "out"

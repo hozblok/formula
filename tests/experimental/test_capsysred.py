@@ -56,7 +56,7 @@ def test_stage3_uses_reference_row_for_mc_slice(tmp_path, monkeypatch):
     assert captured["series"][0]["ys"] == mu[0]
 
 
-@pytest.mark.parametrize("stage", [7])
+@pytest.mark.parametrize("stage", [7, 8])
 def test_scene_stage_preflight_rejects_empty_config(tmp_path, stage):
     sim = Simulation.from_dict({})
     out = tmp_path / "out"
