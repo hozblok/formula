@@ -376,9 +376,8 @@ def test_trace_v3_verify_cli(tmp_path):
         main(["--verify", str(tmp_path / "nowhere")])
 
 
-def test_stages_cli_rejects_unknown_stage(tmp_path):
+def test_stages_cli_rejects_unknown_or_malformed_stages(tmp_path):
     from formula.capsysred.__main__ import main
-    with pytest.raises(SystemExit):
-        main([str(tmp_path / "cfg.yaml"), "--stages", "4"])
-    with pytest.raises(SystemExit):
-        main([str(tmp_path / "cfg.yaml"), "--stages", "6,13"])
+    for stages in ("4", "6,13", "", "1,x"):
+        with pytest.raises(SystemExit):
+            main([str(tmp_path / "cfg.yaml"), "--stages", stages])

@@ -12,7 +12,6 @@ import zlib
 from typing import Callable, NamedTuple
 
 from .. import __version__
-from ..formula import NumberContext
 from .. import xray
 from . import render, schematic
 from .shared.common import log as _log

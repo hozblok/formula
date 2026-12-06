@@ -1,4 +1,4 @@
-"""Stage 18 routes archives without changing the existing stage defaults."""
+"""Stage 18 routes archives."""
 
 from pathlib import Path
 from types import SimpleNamespace

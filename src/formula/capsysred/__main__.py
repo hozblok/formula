@@ -9,8 +9,14 @@ from .simulation import Simulation
 
 
 STAGES_HELP = ("which stages to run, e.g. 1,14; "
-               "20: wave packet along one circular bore (return fidelity, carpets, far field); "
-               "stages 2, 3, 7, 8, 11, 17 and 18: python3 -m formula.capsysred.experimental")
+               "20: wave packet along one circular bore (return fidelity, carpets, far field)")
+
+
+def _stages(text: str) -> list[int]:
+    try:
+        return sorted({int(s) for s in text.replace(" ", "").split(",")})
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"comma-separated stage numbers, got {text!r}")
 
 
 def main(argv=None, sim_class=Simulation, prog="python3 -m formula.capsysred",
@@ -23,7 +29,7 @@ def main(argv=None, sim_class=Simulation, prog="python3 -m formula.capsysred",
     parser.add_argument("config", help="YAML with simulation parameters")
     parser.add_argument("-o", "--out", default="capsysred-out",
                         help="output directory (default ./capsysred-out)")
-    parser.add_argument("--stages", required=True, help=stages_help)
+    parser.add_argument("--stages", required=True, type=_stages, help=stages_help)
     parser.add_argument("--replay", metavar="ARCHIVE", default=None,
                         nargs="+",
                         help="rays recording(s) to re-evaluate with the spectrum and "
@@ -35,7 +41,7 @@ def main(argv=None, sim_class=Simulation, prog="python3 -m formula.capsysred",
                              "never traces")
     args = parser.parse_args(argv)
 
-    stages = sorted({int(s) for s in args.stages.replace(" ", "").split(",")})
+    stages = args.stages
     bad = [s for s in stages if s not in sim_class.KNOWN_STAGES]
     if bad:
         parser.error(f"no such stages: {bad}; available {list(sim_class.KNOWN_STAGES)}")

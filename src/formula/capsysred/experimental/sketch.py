@@ -12,8 +12,7 @@ the same rays: the sketch column must match it within the Nystrom tail
 error.
 
 float64 like stage 7 (the maps are statistical estimators, noise >> 1e-15);
-numpy is imported lazily — stage 8 is opt-in and the core stages stay
-dependency-free.
+numpy is imported lazily, when stage 8 runs.
 """
 
 import math
