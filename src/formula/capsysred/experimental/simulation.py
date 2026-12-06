@@ -15,6 +15,7 @@ import shutil
 import time
 
 from .. import render
+from ..config import load
 from ..env import Env
 from ..rays import recorded_plane
 from ..shared.common import log as _log
@@ -28,6 +29,7 @@ from .altcoh import run_alt_stage
 from .beamlets.publication import STAGING_PREFIX, publish_stage11, refuse_stage11_leftovers
 from .beamlets.workers import PeakSampler, _peak_rss, preflight_stage11
 from .beamlets.runner import run_beamlet_stage
+from .config import ExperimentalConfig
 from .jackknife import run_jack_stage
 from .sketch import run_sketch_stage
 
@@ -71,6 +73,14 @@ def _make_sampler():
 
 class ExperimentalSimulation(Simulation):
     KNOWN_STAGES = tuple(sorted(Simulation.KNOWN_STAGES + (2, 3, 7, 8, 11, 17, 18)))
+
+    @classmethod
+    def from_yaml(cls, path) -> "ExperimentalSimulation":
+        return cls(load(path, ExperimentalConfig))
+
+    @classmethod
+    def from_dict(cls, raw: dict) -> "ExperimentalSimulation":
+        return cls(load(raw, ExperimentalConfig))
 
     def _stages(self) -> dict[int, Stage]:
         return {

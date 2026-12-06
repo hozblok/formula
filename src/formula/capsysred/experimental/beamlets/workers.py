@@ -163,7 +163,7 @@ class _Worker:
     reader and the row store; run() deposits one mode."""
 
     def __init__(self, raw_cfg, contract, z_rec, rows_paths, tmp_dir):
-        from ...simulation import Simulation
+        from ..simulation import ExperimentalSimulation as Simulation
         sim = Simulation.from_dict(raw_cfg)
         scene, planes = contract["scene"], contract["planes"]
         mine = _stage11_contract(sim, scene, planes, contract["n_modes"])

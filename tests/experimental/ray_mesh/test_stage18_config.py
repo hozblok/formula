@@ -4,7 +4,7 @@ import copy
 
 import pytest
 
-from formula.capsysred.config import B9_DEFAULTS, Config
+from formula.capsysred.experimental.config import B9_DEFAULTS, ExperimentalConfig as Config
 from formula.capsysred.experimental.simulation import ExperimentalSimulation as Simulation
 
 

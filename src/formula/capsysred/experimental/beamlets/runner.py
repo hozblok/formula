@@ -66,7 +66,7 @@ def run_beamlet_stage(sim, label, scene, src_cfg, scr_cfg, optic, aim_factory,
     contract = _stage11_contract(sim, scene, planes, n_modes)
     # the workers rebuild the configuration from cfg.raw: refuse here, before
     # any process starts, when the typed config no longer matches it
-    from ...simulation import Simulation
+    from ..simulation import ExperimentalSimulation as Simulation
     rebuilt = _stage11_contract(Simulation.from_dict(cfg.raw), scene, planes, n_modes)
     if not metadata_equal(rebuilt, contract):
         raise ValueError("stage 11: the typed configuration differs from cfg.raw "

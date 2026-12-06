@@ -20,7 +20,7 @@ def test_entrance_defect_scales_with_the_window():
 
 
 def _one_ray_scene():
-    from formula.capsysred.simulation import Simulation
+    from formula.capsysred.experimental.simulation import ExperimentalSimulation as Simulation
     raw = {"precision": 32, "energy_kev": 8.048, "seed": 1,
            "capillary": {"bores": [{"center": [0.0, 0.0], "radius": 5e-6}], "z0": 0.0, "z1": 0.2,
                          "source": {"shape": "gaussian", "size": 1e-7, "position": [0.0, 0.0, -0.5],
@@ -138,7 +138,7 @@ def test_indicator_noise_rescales_to_the_masked_maps_budget():
 def test_defect_diagnostics_refuse_a_continuous_branch_config(tmp_path):
     # the diagnostics drop the prefactor on an exact caustic (Maslov branch); a
     # continuous-branch map is another field there, so the scan refuses up front
-    from formula.capsysred.simulation import Simulation
+    from formula.capsysred.experimental.simulation import ExperimentalSimulation as Simulation
     raw = dict(_one_ray_scene().cfg.raw)
     raw["b5_estimator"] = dict(raw["b5_estimator"], branch="continuous")
     sim = Simulation.from_dict(raw)
@@ -222,7 +222,7 @@ def test_modal_bound_of_one_window_in_a_square_bore():
 def test_run_defect_publishes_the_stage17_bound(tmp_path):
     """A traced straight bore with exit propagation: every mode and width carries B, B_exit
     with the full residual, the summary its rms, the certified argmin by B_exit only."""
-    from formula.capsysred.simulation import Simulation
+    from formula.capsysred.experimental.simulation import ExperimentalSimulation as Simulation
     from tests.test_capsysred import _record
     raw = {"precision": 32, "energy_kev": 8.048, "seed": 1,
            "capillary": {"bores": [{"center": [0.0, 0.0], "radius": 5e-6}], "z0": 0.0, "z1": 0.2,

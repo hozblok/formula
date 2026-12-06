@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 
 from formula.capsysred.experimental.simulation import ExperimentalSimulation as Simulation
-from formula.capsysred.config import Config
+from formula.capsysred.experimental.config import ExperimentalConfig as Config
 from formula.capsysred.experimental.ray_mesh.workers import _flat_to_curved
 from tests.experimental.ray_mesh.test_stage18_improvements import raw_scene, make_archive
 

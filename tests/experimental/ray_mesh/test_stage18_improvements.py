@@ -10,7 +10,7 @@ import pytest
 from formula.capsysred import rays_v3
 
 from formula.capsysred.experimental.simulation import ExperimentalSimulation as Simulation
-from formula.capsysred.config import Config
+from formula.capsysred.experimental.config import ExperimentalConfig as Config
 from formula.capsysred.rays import geometry_metadata
 
 

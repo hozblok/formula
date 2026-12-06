@@ -899,7 +899,8 @@ def main(argv=None):
     args = ap.parse_args(argv)
     from ... import load
     from ...simulation import Simulation
-    cfg = load(args.config)
+    from ..config import ExperimentalConfig
+    cfg = load(args.config, ExperimentalConfig)
     sim = Simulation(cfg)
     cfg.validate_beamlet()
     opt = options(cfg)

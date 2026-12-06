@@ -2,7 +2,7 @@
 import numpy as np
 import pytest
 
-from formula.capsysred.config import Config
+from formula.capsysred.experimental.config import ExperimentalConfig as Config
 from formula.capsysred.experimental.ray_mesh.curved import curved_residual_fields
 from formula.capsysred.experimental.ray_mesh.workers import _residual_correction
 from tests.experimental.ray_mesh.test_b9_curved_mesh import build

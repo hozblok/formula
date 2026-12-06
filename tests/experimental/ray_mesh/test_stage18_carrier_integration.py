@@ -6,7 +6,7 @@ import json
 import numpy as np
 import pytest
 
-from formula.capsysred.config import B9_DEFAULTS
+from formula.capsysred.experimental.config import B9_DEFAULTS
 from formula.capsysred.experimental.ray_mesh.carrier import _mesh, _select_carriers, carrier_field
 
 
