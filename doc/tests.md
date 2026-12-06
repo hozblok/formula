@@ -12,16 +12,19 @@ python -m venv .venv
 source .venv/bin/activate            # Windows: .venv\Scripts\activate
 
 python -m pip install -U pip setuptools wheel
-python -m pip install .[test]
+FORMULA_EXPERIMENTAL=1 python -m pip install .[test]   # PowerShell: $env:FORMULA_EXPERIMENTAL = "1"
 
 python -m pytest -q
 ```
+
+Without `FORMULA_EXPERIMENTAL=1` the package `formula.capsysred.experimental`,
+which the release leaves out, is not installed and pytest skips `tests/experimental`.
 
 For active development, prefer an editable install so changes to the
 Python wrapper take effect without reinstalling:
 
 ```bash
-python -m pip install -e .[test]
+FORMULA_EXPERIMENTAL=1 python -m pip install -e .[test]
 ```
 
 ### Run a subset of tests

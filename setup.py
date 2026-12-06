@@ -12,6 +12,7 @@ import sys
 # Available at setup time due to pyproject.toml
 from pybind11.setup_helpers import Pybind11Extension, build_ext
 from setuptools import find_packages, setup
+from setuptools.command.build_py import build_py
 
 CURRENT_DIR = os.path.abspath(os.path.dirname(__file__))
 
@@ -93,6 +94,17 @@ TEST_DEPS = ["pytest"] + CAPSYSRED_NUMERIC_DEPS + ["finufft>=2.5,<3"]
 EXPERIMENTAL = [] if os.environ.get("FORMULA_EXPERIMENTAL") == "1" else [
     "formula.capsysred.experimental", "formula.capsysred.experimental.*"]
 
+
+class BuildPy(build_py):
+    """build_py that first removes the *.py an earlier build left in build_lib."""
+
+    def run(self):
+        for root, _, files in os.walk(os.path.join(self.build_lib, "formula")):
+            for name in files:
+                if name.endswith(".py"):
+                    os.remove(os.path.join(root, name))
+        super().run()
+
 README_PATH = os.path.join(CURRENT_DIR, "README.md")
 if os.path.exists(README_PATH):
     with open(README_PATH, encoding="utf-8") as readme_file:
@@ -118,7 +130,7 @@ setup(
         "Topic :: Scientific/Engineering :: Mathematics",
         "Topic :: Scientific/Engineering :: Physics",
     ],
-    cmdclass={"build_ext": build_ext},
+    cmdclass={"build_ext": build_ext, "build_py": BuildPy},
     description="Multiprecision formula parser and solver.",
     ext_modules=EXT_MODULES,
     extras_require={
