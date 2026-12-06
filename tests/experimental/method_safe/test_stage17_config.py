@@ -5,7 +5,7 @@ import copy
 import pytest
 
 from formula.capsysred.config import B5_DEFAULTS, Config
-from formula.capsysred.simulation import KNOWN_STAGES, Simulation
+from formula.capsysred.experimental.simulation import ExperimentalSimulation as Simulation
 
 
 def _raw():
@@ -26,7 +26,7 @@ def test_b5_defaults_are_lazy_and_do_not_change_raw_config():
     assert "b5_estimator" not in cfg.raw
     assert cfg.validate_b5_estimator() == B5_DEFAULTS
     assert cfg.raw == before
-    assert 17 in KNOWN_STAGES
+    assert 17 in Simulation.KNOWN_STAGES
     assert len(cfg.capillary.screens) == 1
     assert float(cfg.capillary.screen.z) == 0.2
     assert float(cfg.capillary.screens[0].z) == 0.4

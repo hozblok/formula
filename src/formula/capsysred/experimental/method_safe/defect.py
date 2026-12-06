@@ -29,7 +29,7 @@ argmin_exit is its width.  Reported beside them, not added:
 the config): the indicator eps spread uniformly over the cells with rays gives
 |d mu| <= 2 eta (1/sqrt(I) + 1/sqrt(I_ref)), eta^2 = eps^2 P / A_lit; an assumption, not a bound.
 
-Usage: python -m formula.capsysred.stages.method_safe.defect SCENE.yaml ARCHIVE -o OUT
+Usage: python -m formula.capsysred.experimental.method_safe.defect SCENE.yaml ARCHIVE -o OUT
          [--widths 0.5,1,2 (um)] [--rays N] [--sections S] [--modes M] [--jobs J]
          [--glass] [--map OUT17/.../map-....npz]
 Rows: OUT/stage17-defect/modes.jsonl, defect.json, mask-<map>.npz (with --map).
@@ -47,15 +47,15 @@ import numpy as np
 from ... import rays_v3
 from ...shared.apertures import entrance_bore_ids
 from ...shared.types import _RAY_POSITION_TOL_M, _WALL_SURFACE_TOL_M
-from ..variational_transport import (
+from ...stages.variational_transport import (
     _transport_wall,
     count_free_caustics,
     reflect_variations,
     wall_normal_derivative,
 )
-from .. import bound_modal
-from .._contracts import _screen_spec
-from .._defect_common import (
+from ...stages import bound_modal
+from ...stages._contracts import _screen_spec
+from ...stages._defect_common import (
     _channel,
     _disc,
     _shape,

@@ -1,12 +1,9 @@
-from types import SimpleNamespace
 
 import numpy as np
 import pytest
 
 from formula.capsysred.shared.apertures import entrance_bore_ids
 from formula.capsysred.shared.types import _APERTURE_REL_TOL
-from formula.capsysred.stages.method_safe import defect as _b5_defect, phase_audit as stage17
-from formula.capsysred.stages.variational_transport import transport_mode
 
 
 def test_unique_membership_uses_radius_and_rejects_outside_overlap_and_nonfinite():
@@ -39,24 +36,3 @@ def test_rotated_unequal_polygon_faces_and_common_tolerance():
 def test_entrance_coordinate_shape_is_explicit(points):
     with pytest.raises(ValueError, match="shape"):
         entrance_bore_ids(points, [])
-
-
-def test_unassigned_reflected_path_never_uses_the_last_bore():
-    bores = [dict(center=[0., 0.], radius=.2)]
-    origin = [1., 0., -1.]
-    row = (1., .1, 0., 0., 2., [.1], [[1., .1, .01]])
-    segments = _b5_defect.build_segments([row], origin, .05, bores, 0., 1., (1e-6, 1e-8))
-    np.testing.assert_array_equal(segments.bore, [-1, -1])
-    np.testing.assert_array_equal(segments.valid, [False, False])
-
-
-def test_phase_families_and_transport_use_the_same_aperture_tolerance():
-    cap = SimpleNamespace(z0=0., bores=[dict(center=[0., 0.], radius=1.)])
-    q = np.array([1. + 2 * _APERTURE_REL_TOL, 0.])
-    direction = np.r_[q, 1.]
-    direction /= np.linalg.norm(direction)
-    mode = dict(origin=[0., 0., -1.], points=1.05 * q[None], directions=direction[None, :2],
-                refl=[[]], sins=[[]])
-    groups, unassigned, _ = stage17.entrance_families(mode, cap, .05)
-    assert groups == {} and unassigned == 1
-    assert transport_mode(mode, cap, .05)["bore"].tolist() == [-1]

@@ -5,9 +5,10 @@ import numpy as np
 import pytest
 import yaml
 
-from formula.capsysred import Simulation, rays_v3
+from formula.capsysred import rays_v3
+from formula.capsysred.experimental.simulation import ExperimentalSimulation as Simulation
 from formula.capsysred.rays import geometry_metadata
-from formula.capsysred.stages.method_safe import phase_audit, runner as stage17
+from formula.capsysred.experimental.method_safe import phase_audit, runner as stage17
 
 
 def make_scene(**bore):

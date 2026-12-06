@@ -35,7 +35,7 @@ from .shared.physics_constants import FRESNEL_PROBE_THETA
 from .shared.units import (
     m_to_angstrom, m_to_um, rad_to_mrad)
 
-KNOWN_STAGES = (1, 9, 14, 16, 17, 18, 20)
+KNOWN_STAGES = (1, 9, 14, 16, 18, 20)
 
 
 class Stage(NamedTuple):
@@ -61,19 +61,6 @@ def _wave_backend():
             f"Stage 16 requires NumPy and SciPy; missing dependency: {exc.name}"
         ) from exc
     return wave
-
-
-def _b5_backend():
-    """Load optional dependencies only for an explicitly selected Stage 17."""
-    try:
-        from .stages.method_safe import runner as stage17
-    except ModuleNotFoundError as exc:
-        if exc.name not in {"numpy", "scipy"}:
-            raise
-        raise ValueError(
-            f"Stage 17 requires NumPy and SciPy; missing dependency: {exc.name}"
-        ) from exc
-    return stage17
 
 
 def _packet_backend():
@@ -496,27 +483,6 @@ class Simulation:
         self.files += res["files"]
         self.report += res["report"]
 
-    def _preflight17(self, out_dir):
-        backend = _b5_backend()
-        backend.preflight_b5_inputs(self, self.cfg.validate_b5_estimator())
-        backend.preflight_b5_output(out_dir)
-
-    def _stage17(self, out_dir, rays_src=None, stage14_paths=None):
-        """Experimental archive phase audit or canonical coherence reconstruction."""
-        opts = self.cfg.validate_b5_estimator()
-        if stage14_paths:
-            paths = list(stage14_paths)
-        elif rays_src is not None:
-            parts = getattr(rays_src, "parts", None)
-            paths = [part.path for part in parts] if parts else [rays_src.path]
-        else:
-            local = self._local_recording(out_dir)
-            paths = [local] if local else None
-        res = _b5_backend().run_b5_stage(self, out_dir, opts, rays_paths=paths, log=_log)
-        self.results["b5"] = res["results"]
-        self.files += res["files"]
-        self.report += res["report"]
-
     def _preflight18(self, out_dir):
         backend = _b9_backend()
         backend.preflight_b9_inputs(self, self.cfg.validate_b9_estimator())
@@ -592,9 +558,6 @@ class Simulation:
             16: Stage("Stage 16: wave estimator — positive source quadrature, joint W/I",
                       self._stage16, "any", late=True, preflight=self._preflight16,
                       backend=_wave_backend),
-            17: Stage("Stage 17: experimental archive B5 reconstruction",
-                      self._stage17, "capillary", late=True, preflight=self._preflight17,
-                      backend=_b5_backend),
             18: Stage("Stage 18: experimental archive B9 contour reconstruction",
                       self._stage18, "capillary", late=True, preflight=self._preflight18,
                       backend=_b9_backend),

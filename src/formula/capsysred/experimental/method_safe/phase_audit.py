@@ -13,7 +13,7 @@ from scipy.spatial import cKDTree
 
 from ...shared.apertures import entrance_bore_ids
 from .phase import fit_phase_gradient
-from .._archive_common import _archive_contract, _dump, _fresnel_product
+from ...stages._archive_common import _archive_contract, _dump, _fresnel_product
 
 RESULT_DIR = "stage17"
 
@@ -162,7 +162,7 @@ def audit_mode(mode, sim, options, target_z, archive_number=0):
 
 
 def run_phase_audit(sim, out_dir, options, *, rays_paths, log=None):
-    from ..archive_samples import read_sample
+    from ...stages.archive_samples import read_sample
 
     if not rays_paths:
         raise ValueError("stage 17 archive_phase needs a full v3 rays archive via --replay")
@@ -218,8 +218,8 @@ def run_phase_audit(sim, out_dir, options, *, rays_paths, log=None):
             "implementation_sha256": {p.name: hashlib.sha256(p.read_bytes()).hexdigest()
                                       for p in (Path(__file__), Path(__file__).with_name("runner.py"),
                                                 Path(__file__).with_name("phase.py"),
-                                                Path(__file__).parent.parent / "archive_samples.py",
-                                                Path(__file__).parent.parent / "_archive_common.py")},
+                                                Path(__file__).parents[2] / "stages" / "archive_samples.py",
+                                                Path(__file__).parents[2] / "stages" / "_archive_common.py")},
         }
         _dump(partial/"meta.json", result)
         _dump(partial/"phase-patches.json", records)
