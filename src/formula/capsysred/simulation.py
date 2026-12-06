@@ -13,6 +13,7 @@ import os
 import shutil
 import time
 import zlib
+from typing import Callable, NamedTuple
 
 from .. import __version__
 from ..formula import NumberContext
@@ -48,6 +49,18 @@ from .shared.units import (
     m_to_angstrom, m_to_um, rad_to_mrad, rad_to_urad)
 
 KNOWN_STAGES = (1, 2, 3, 7, 8, 9, 11, 14, 16, 17, 18, 20)
+
+
+class Stage(NamedTuple):
+    """A driver stage: run(out_dir, rays_src, stage14_paths); preflight(out_dir) before out_dir exists."""
+    log: str
+    run: Callable
+    scene: str | None = None            # free, capillary or any: the scene it requires
+    rays: bool = False                  # reads the rays stream
+    late: bool = False                  # after the rays stream closes; replay opens no RaysReader
+    needs: int | None = None            # the stage added with it
+    preflight: Callable | None = None
+    backend: Callable | None = None     # loads optional dependencies
 
 
 def _wave_backend():
@@ -114,6 +127,8 @@ def _make_sampler():
 
 
 class Simulation:
+    REPLAY_DEFAULTS = {"free": 2, "capillary": 14}   # scene -> stage of a replay without stages
+
     def __init__(self, cfg: Config):
         self.cfg = cfg
         self.numbers = cfg.numbers
@@ -1025,7 +1040,78 @@ class Simulation:
         report.append(f"- time: {res['seconds']:.1f} s")
         self.report += report
 
+    # ------------------------------------------------------------- stage 14
+
+    def _stage14(self, out_dir, stage14_paths):
+        """Exact disk-backed jackknife of the capillary scene; its report lines."""
+        res14 = run_stage14(self, out_dir, stage14_paths, log=_log)
+        self.results["stage14:capillary"] = res14
+        for name in res14["files"]:
+            self.files.append(name)
+            _log(f"  → {name}")
+        counts = res14["flag_counts"]
+        lit = sum(row["n_rays"] > 0 for row in res14["rows"])
+        flag_names = ("trusted", "noisy-mu", "over-mu", "noisy-Ic",
+                      "null-Ic", "negative-Ic", "solo-rays-only",
+                      "no-ref-realizations", "no-rays")
+        flag_line = ", ".join(
+            f"{name}={counts.get(name, 0):,}"
+            + (f" ({100.0 * counts.get(name, 0) / lit:.2f}% lit)"
+               if lit and name != "no-rays" else "")
+            for name in flag_names)
+        unclassified = counts.get(None, 0)
+        unclassified_lit = sum(
+            row["n_rays"] > 0 and row["flag"] is None
+            for row in res14["rows"]
+        )
+        unclassified_note = (f"{unclassified:,} "
+                             f"({100.0 * unclassified_lit / lit:.2f}% lit)"
+                             if lit else f"{unclassified:,}")
+        stats14 = res14["stats"]
+        perf14 = res14["result_meta"]["performance"]
+        remediation = ", ".join(
+            f"{name}={value:,}"
+            for name, value in res14["remediation_counts"].items())
+        w_census = ", ".join(
+            f"{name}={value:,}"
+            for name, value in res14["w_signal_census"].items())
+        self.report += [
+            "## Stage 14 — exact disk-backed jackknife [capillary]",
+            f"- {res14['n_modes']} modes × {res14['n_rays']} rays; "
+            f"cache hits {res14['cache_hits']} of {len(res14['cache_parts'])}",
+            f"- reference status: {res14['ref_status']}; warnings: "
+            f"{', '.join(res14['ref_warnings']) or 'none'}",
+            f"- reference diagnostics: {res14['ref_diagnostics']}",
+            f"- flags: {flag_line}; unclassified={unclassified_note}",
+            f"- over-mu with incomplete LOO: "
+            f"{res14['over_mu_partial_loo']:,}; negative-Ic self-test: "
+            f"{counts.get('negative-Ic', 0):,}",
+            f"- remediation groups: {remediation}",
+            f"- W significance channel: {w_census}",
+            f"- stream: emitted={stats14['emitted']:,}, "
+            f"screen={stats14['screen']:,}, off-window={stats14['off_window']:,}, "
+            f"absorbed={stats14['absorbed']:,}, lost={stats14['lost']:,}, "
+            f"reflected rays={stats14['reflected_rays']:,}, "
+            f"reflections={stats14['reflections']:,}",
+            f"- thresholds: {self.cfg.stage14_flag_thresholds}",
+            f"- I/O: physical fan-out rays read "
+            f"{perf14['ray_archive_bytes_read']:,} B; cache written "
+            f"{res14['fanout']['physical_cache_bytes_written']:,} B; "
+            f"mode rows read {perf14['mode_rows_bytes_read']:,} B",
+            f"- time: {res14['seconds']:.1f} s "
+            f"(payload passes {perf14['pass1_seconds']:.3f} + "
+            f"{perf14['pass2_seconds']:.3f} s); estimated peak RSS "
+            f"{perf14['estimated_peak_rss_bytes'] / (1024 ** 3):.2f} GiB",
+        ]
+        for extra_result in res14.get("extra_results", []):
+            self._record_stage14_result(extra_result)
+
     # ------------------------------------------------------------- stage 16
+
+    def _preflight16(self, out_dir):
+        backend = _wave_backend()
+        backend.preflight_wave_inputs(self, self.cfg.validate_wave_estimator())
+        backend.preflight_wave_output(out_dir)
 
     def _stage16(self, out_dir, rays_src=None, stage14_paths=None):
         """Wave estimator; the `wave_estimator` section is validated here only."""
@@ -1047,6 +1133,11 @@ class Simulation:
         self.files += res["files"]
         self.report += res["report"]
 
+    def _preflight17(self, out_dir):
+        backend = _b5_backend()
+        backend.preflight_b5_inputs(self, self.cfg.validate_b5_estimator())
+        backend.preflight_b5_output(out_dir)
+
     def _stage17(self, out_dir, rays_src=None, stage14_paths=None):
         """Experimental archive phase audit or canonical coherence reconstruction."""
         opts = self.cfg.validate_b5_estimator()
@@ -1063,6 +1154,11 @@ class Simulation:
         self.files += res["files"]
         self.report += res["report"]
 
+    def _preflight18(self, out_dir):
+        backend = _b9_backend()
+        backend.preflight_b9_inputs(self, self.cfg.validate_b9_estimator())
+        backend.preflight_b9_output(out_dir)
+
     def _stage18(self, out_dir, rays_src=None, stage14_paths=None):
         """Experimental archive reconstruction with finite contour elements."""
         opts = self.cfg.validate_b9_estimator()
@@ -1078,6 +1174,11 @@ class Simulation:
         self.results["b9"] = res["results"]
         self.files += res["files"]
         self.report += res["report"]
+
+    def _preflight20(self, out_dir):
+        backend = _packet_backend()
+        backend.preflight_packet_inputs(self, self.cfg.validate_wave_estimator(), self.cfg.validate_wave_packet())
+        backend.preflight_packet_output(out_dir)
 
     def _stage20(self, out_dir):
         """Wave packet along one bore; `wave_estimator` (basis, spot) and `wave_packet` are validated here only."""
@@ -1113,6 +1214,42 @@ class Simulation:
         return (f"RaySurface engine check (capillary wall, {wall.kind}): "
                 f"|Δt|/t = {rel:.1e}")
 
+    def _stages(self) -> dict[int, Stage]:
+        """Stage number -> Stage; run() calls them in ascending order."""
+        cfg = self.cfg
+        return {
+            1: Stage("Stage 1: simulation layout", lambda o, r, p: self._stage1(o)),
+            2: Stage("Stage 2: |μ| without optics (jackknife estimator, same tracer)",
+                     lambda o, r, p: self._stage2(o), "free", rays=True),
+            3: Stage("Stage 3: van Cittert–Zernike analytics",
+                     lambda o, r, p: self._stage3(o, self.results["free"]), "free", needs=2),
+            7: Stage("Stage 7: alternative estimators — full W (axis C) + Wigner (axis D)",
+                     lambda o, r, p: self._stage7(o), "any", rays=True),
+            8: Stage("Stage 8: streaming sketch of W — column + mode spectrum",
+                     lambda o, r, p: self._stage8(o), "any", rays=True),
+            9: Stage("Stage 9: hit-method cross-validation — "
+                     f"{', '.join(cfg.validate_methods)} vs "
+                     f"{cfg.validate_reference} reference",
+                     lambda o, r, p: self._stage9(o), "capillary"),
+            11: Stage("Stage 11: beamlet estimator — elliptic phase spots (Γ tensor, general astigmatism)",
+                      lambda o, r, p: self._stage11(o), "any", rays=True),
+            14: Stage("Stage 14: exact disk-backed delete-one-mode jackknife",
+                      lambda o, r, p: self._stage14(o, p), "capillary", late=True,
+                      preflight=preflight_stage14_output),
+            16: Stage("Stage 16: wave estimator — positive source quadrature, joint W/I",
+                      self._stage16, "any", late=True, preflight=self._preflight16,
+                      backend=_wave_backend),
+            17: Stage("Stage 17: experimental archive B5 reconstruction",
+                      self._stage17, "capillary", late=True, preflight=self._preflight17,
+                      backend=_b5_backend),
+            18: Stage("Stage 18: experimental archive B9 contour reconstruction",
+                      self._stage18, "capillary", late=True, preflight=self._preflight18,
+                      backend=_b9_backend),
+            20: Stage("Stage 20: wave packet along the bore — return fidelity, carpets, far field",
+                      lambda o, r, p: self._stage20(o), "capillary", late=True,
+                      preflight=self._preflight20, backend=_packet_backend),
+        }
+
     def _default_stages(self) -> set[int]:
         """Core stages for the scenes explicitly configured by the user."""
         wanted = {1}
@@ -1127,18 +1264,19 @@ class Simulation:
         if 1 in wanted and (self.cfg.free_source is None
                             and self.cfg.capillary is None):
             raise ValueError("stage 1 requires a free or capillary scene")
-        free_stages = sorted(wanted & {2, 3})
+        scene = {n: stage.scene for n, stage in self._stages().items() if n in wanted}
+        free_stages = sorted(n for n, sc in scene.items() if sc == "free")
         if free_stages and self.cfg.free_source is None:
             raise ValueError(
                 f"stages {free_stages} require a configured free.source"
             )
-        capillary_stages = sorted(wanted & {9, 14, 17, 18, 20})
+        capillary_stages = sorted(n for n, sc in scene.items() if sc == "capillary")
         if capillary_stages and self.cfg.capillary is None:
             raise ValueError(
                 f"stages {capillary_stages} require a configured "
                 "capillary.source"
             )
-        mixed_stages = sorted(wanted & {7, 8, 11, 16})
+        mixed_stages = sorted(n for n, sc in scene.items() if sc == "any")
         if (mixed_stages and self.cfg.free_source is None
                 and self.cfg.capillary is None):
             raise ValueError(
@@ -1182,35 +1320,19 @@ class Simulation:
         wanted = self._default_stages() if stages is None else set(stages)
         if not wanted:
             raise ValueError("stages must not be empty")
-        unknown = sorted(wanted - set(KNOWN_STAGES))
+        table = self._stages()
+        unknown = sorted(wanted - table.keys())
         if unknown:
-            raise ValueError(f"unknown stages: {unknown}; available {list(KNOWN_STAGES)}")
-        if 3 in wanted:
-            wanted.add(2)
+            raise ValueError(f"unknown stages: {unknown}; available {sorted(table)}")
+        wanted |= {table[n].needs for n in wanted if table[n].needs is not None}
         self._validate_stage_scenes(wanted)
         if (rays_src is not None or stage14_paths is not None) and 9 in wanted:
             raise ValueError("stage 9 validates the tracers themselves and "
                              "cannot run from a rays file")
-        if 16 in wanted:
-            backend = _wave_backend()
-            backend.preflight_wave_inputs(self, self.cfg.validate_wave_estimator())
-            backend.preflight_wave_output(out_dir)
-        if 17 in wanted:
-            backend = _b5_backend()
-            backend.preflight_b5_inputs(self, self.cfg.validate_b5_estimator())
-            backend.preflight_b5_output(out_dir)
-        if 18 in wanted:
-            backend = _b9_backend()
-            backend.preflight_b9_inputs(self, self.cfg.validate_b9_estimator())
-            backend.preflight_b9_output(out_dir)
-        if 20 in wanted:
-            backend = _packet_backend()
-            backend.preflight_packet_inputs(self, self.cfg.validate_wave_estimator(), self.cfg.validate_wave_packet())
-            backend.preflight_packet_output(out_dir)
+        for n in sorted(wanted):
+            if table[n].preflight is not None:
+                table[n].preflight(out_dir)
         os.makedirs(out_dir, exist_ok=True)
-        if 14 in wanted:
-            # Fail before a fresh trace or a many-hour cache build.
-            preflight_stage14_output(out_dir)
         t0 = time.time()
         _log(f"CAPSYSred: stages {sorted(wanted)}, output to {out_dir}"
              + (f", rays from {rays_src.path}" if rays_src is not None else
@@ -1242,7 +1364,8 @@ class Simulation:
             self.rays = None
         else:
             self.rays = None
-            if wanted & {2, 7, 8, 11, 14}:
+            rays_stages = {n for n in wanted if table[n].rays}
+            if rays_stages or 14 in wanted:
                 local = self._local_recording(out_dir)
                 if local is None:
                     raise ValueError(
@@ -1251,7 +1374,7 @@ class Simulation:
                         "or pass --replay"
                     )
                 self.report.insert(-1, f"- rays from {local} (no tracing)")
-                if wanted & {2, 7, 8, 11}:
+                if rays_stages:
                     try:
                         self.rays = RaysReader(local)
                     except (OSError, EOFError, zlib.error, UnicodeError, ValueError,
@@ -1263,108 +1386,15 @@ class Simulation:
                 if 14 in wanted:
                     stage14_paths = [local]
         try:
-            if 1 in wanted:
-                _log("Stage 1: simulation layout")
-                self._stage1(out_dir)
-            res_free = None
-            if 2 in wanted:
-                _log("Stage 2: |μ| without optics (jackknife estimator, same tracer)")
-                res_free = self._stage2(out_dir)
-            if 3 in wanted:
-                _log("Stage 3: van Cittert–Zernike analytics")
-                self._stage3(out_dir, res_free)
-            if 7 in wanted:
-                _log("Stage 7: alternative estimators — full W (axis C) + Wigner (axis D)")
-                self._stage7(out_dir)
-            if 8 in wanted:
-                _log("Stage 8: streaming sketch of W — column + mode spectrum")
-                self._stage8(out_dir)
-            if 9 in wanted:
-                _log("Stage 9: hit-method cross-validation — "
-                     f"{', '.join(self.cfg.validate_methods)} vs "
-                     f"{self.cfg.validate_reference} reference")
-                self._stage9(out_dir)
-            if 11 in wanted:
-                _log("Stage 11: beamlet estimator — elliptic phase spots (Γ tensor, general astigmatism)")
-                self._stage11(out_dir)
+            for n in sorted(n for n in wanted if not table[n].late):
+                _log(table[n].log)
+                table[n].run(out_dir, rays_src, stage14_paths)
         finally:
             if self.rays is not None:
                 self.rays.close()
-        if 14 in wanted:
-            _log("Stage 14: exact disk-backed delete-one-mode jackknife")
-            res14 = run_stage14(self, out_dir, stage14_paths, log=_log)
-            self.results["stage14:capillary"] = res14
-            for name in res14["files"]:
-                self.files.append(name)
-                _log(f"  → {name}")
-            counts = res14["flag_counts"]
-            lit = sum(row["n_rays"] > 0 for row in res14["rows"])
-            flag_names = ("trusted", "noisy-mu", "over-mu", "noisy-Ic",
-                          "null-Ic", "negative-Ic", "solo-rays-only",
-                          "no-ref-realizations", "no-rays")
-            flag_line = ", ".join(
-                f"{name}={counts.get(name, 0):,}"
-                + (f" ({100.0 * counts.get(name, 0) / lit:.2f}% lit)"
-                   if lit and name != "no-rays" else "")
-                for name in flag_names)
-            unclassified = counts.get(None, 0)
-            unclassified_lit = sum(
-                row["n_rays"] > 0 and row["flag"] is None
-                for row in res14["rows"]
-            )
-            unclassified_note = (f"{unclassified:,} "
-                                 f"({100.0 * unclassified_lit / lit:.2f}% lit)"
-                                 if lit else f"{unclassified:,}")
-            stats14 = res14["stats"]
-            perf14 = res14["result_meta"]["performance"]
-            remediation = ", ".join(
-                f"{name}={value:,}"
-                for name, value in res14["remediation_counts"].items())
-            w_census = ", ".join(
-                f"{name}={value:,}"
-                for name, value in res14["w_signal_census"].items())
-            self.report += [
-                "## Stage 14 — exact disk-backed jackknife [capillary]",
-                f"- {res14['n_modes']} modes × {res14['n_rays']} rays; "
-                f"cache hits {res14['cache_hits']} of {len(res14['cache_parts'])}",
-                f"- reference status: {res14['ref_status']}; warnings: "
-                f"{', '.join(res14['ref_warnings']) or 'none'}",
-                f"- reference diagnostics: {res14['ref_diagnostics']}",
-                f"- flags: {flag_line}; unclassified={unclassified_note}",
-                f"- over-mu with incomplete LOO: "
-                f"{res14['over_mu_partial_loo']:,}; negative-Ic self-test: "
-                f"{counts.get('negative-Ic', 0):,}",
-                f"- remediation groups: {remediation}",
-                f"- W significance channel: {w_census}",
-                f"- stream: emitted={stats14['emitted']:,}, "
-                f"screen={stats14['screen']:,}, off-window={stats14['off_window']:,}, "
-                f"absorbed={stats14['absorbed']:,}, lost={stats14['lost']:,}, "
-                f"reflected rays={stats14['reflected_rays']:,}, "
-                f"reflections={stats14['reflections']:,}",
-                f"- thresholds: {self.cfg.stage14_flag_thresholds}",
-                f"- I/O: physical fan-out rays read "
-                f"{perf14['ray_archive_bytes_read']:,} B; cache written "
-                f"{res14['fanout']['physical_cache_bytes_written']:,} B; "
-                f"mode rows read {perf14['mode_rows_bytes_read']:,} B",
-                f"- time: {res14['seconds']:.1f} s "
-                f"(payload passes {perf14['pass1_seconds']:.3f} + "
-                f"{perf14['pass2_seconds']:.3f} s); estimated peak RSS "
-                f"{perf14['estimated_peak_rss_bytes'] / (1024 ** 3):.2f} GiB",
-            ]
-            for extra_result in res14.get("extra_results", []):
-                self._record_stage14_result(extra_result)
-        if 16 in wanted:
-            _log("Stage 16: wave estimator — positive source quadrature, joint W/I")
-            self._stage16(out_dir, rays_src, stage14_paths)
-        if 17 in wanted:
-            _log("Stage 17: experimental archive B5 reconstruction")
-            self._stage17(out_dir, rays_src, stage14_paths)
-        if 18 in wanted:
-            _log("Stage 18: experimental archive B9 contour reconstruction")
-            self._stage18(out_dir, rays_src, stage14_paths)
-        if 20 in wanted:
-            _log("Stage 20: wave packet along the bore — return fidelity, carpets, far field")
-            self._stage20(out_dir)
+        for n in sorted(n for n in wanted if table[n].late):
+            _log(table[n].log)
+            table[n].run(out_dir, rays_src, stage14_paths)
         report_name = format.report_name(out_dir, "report")
         self.report += ["", "## Files", ""]
         self.report += [f"- {name}" for name in self.files + [report_name]]
@@ -1395,7 +1425,7 @@ class Simulation:
         if stages is None:
             reader = (RaysReader(paths[0]) if len(paths) == 1
                       else MultiRaysReader(paths))
-            per_scene = {"free": 2, "capillary": 14}
+            per_scene = self.REPLAY_DEFAULTS
             configured = set()
             if self.cfg.free_source is not None:
                 configured.add("free")
@@ -1408,15 +1438,11 @@ class Simulation:
                     f"no replayable configured scenes in {records_path!r}"
                 )
         wanted = set(stages)
-        if 16 in wanted:
-            _wave_backend()
-        if 17 in wanted:
-            _b5_backend()
-        if 18 in wanted:
-            _b9_backend()
-        if 20 in wanted:
-            _packet_backend()
-        if wanted <= {14, 16, 17, 18, 20}:
+        table = self._stages()
+        for n in sorted(wanted & table.keys()):
+            if table[n].backend is not None:
+                table[n].backend()
+        if all(n in table and table[n].late for n in wanted):
             # No RaysReader: the
             # Stage-14 builder validates/deposits in one strict pass, while a
             # cache hit does not open the ray archive at all; Stage 16 reads
