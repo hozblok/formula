@@ -123,7 +123,6 @@ def _make_sampler():
 
 class Simulation:
     KNOWN_STAGES = KNOWN_STAGES
-    REPLAY_DEFAULTS = {"capillary": 14}   # scene -> stage of a replay without stages
 
     def __init__(self, cfg: Config):
         self.cfg = cfg
@@ -945,13 +944,6 @@ class Simulation:
                       preflight=self._preflight20, backend=_packet_backend),
         }
 
-    def _default_stages(self) -> set[int]:
-        """Core stages for the scenes explicitly configured by the user."""
-        wanted = {1}
-        if self.cfg.capillary is not None:
-            wanted.add(14)
-        return wanted
-
     def _validate_stage_scenes(self, wanted: set[int]) -> None:
         """Fail before creating output when a requested scene is absent."""
         if 1 in wanted and (self.cfg.free_source is None
@@ -1005,12 +997,12 @@ class Simulation:
 
     # ------------------------------------------------------------- run
 
-    def run(self, out_dir, stages=None, rays_src=None,
+    def run(self, out_dir, stages, rays_src=None,
             stage14_paths=None) -> dict:
         cfg = self.cfg
         if stage14_paths is not None:
             stage14_paths = [os.fspath(path) for path in stage14_paths]
-        wanted = self._default_stages() if stages is None else set(stages)
+        wanted = set(stages)
         if not wanted:
             raise ValueError("stages must not be empty")
         table = self._stages()
@@ -1100,35 +1092,18 @@ class Simulation:
 
     # ------------------------------------------------------------- replay
 
-    def replay(self, records_path, out_dir, stages=None) -> dict:
+    def replay(self, records_path, out_dir, stages) -> dict:
         """Run stages from recorded rays archives (v3 directories) — no
         tracing at all.
 
         Any streaming stage replays (8, 11 and 14; stage 9 validates
-        live tracers and is refused); default = REPLAY_DEFAULTS of each
-        scene present.
+        live tracers and is refused).
         The spectrum and the material may differ from the recording — rays
         are energy-free; the trace geometry, seed and budgets must match it,
         while screens may differ: arrivals re-project from the recorded plane.
         """
         paths = ([records_path] if isinstance(records_path, str)
                  else list(records_path))
-        reader = None
-        if stages is None:
-            reader = (RaysReader(paths[0]) if len(paths) == 1
-                      else MultiRaysReader(paths))
-            per_scene = self.REPLAY_DEFAULTS
-            configured = set()
-            if self.cfg.free_source is not None:
-                configured.add("free")
-            if self.cfg.capillary is not None:
-                configured.add("capillary")
-            stages = sorted(per_scene[sc] for sc in reader.done
-                            if sc in per_scene and sc in configured)
-            if not stages:
-                raise ValueError(
-                    f"no replayable configured scenes in {records_path!r}"
-                )
         wanted = set(stages)
         table = self._stages()
         for n in sorted(wanted & table.keys()):
@@ -1141,8 +1116,7 @@ class Simulation:
             # only the per-mode origins; Stages 17/18 sample selected modes.
             return self.run(out_dir, stages=stages,
                             stage14_paths=paths)
-        if reader is None:
-            reader = (RaysReader(paths[0]) if len(paths) == 1
-                      else MultiRaysReader(paths))
+        reader = (RaysReader(paths[0]) if len(paths) == 1
+                  else MultiRaysReader(paths))
         return self.run(out_dir, stages=stages, rays_src=reader,
                         stage14_paths=paths if 14 in wanted else None)

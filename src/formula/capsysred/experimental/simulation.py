@@ -23,7 +23,6 @@ from .jackknife import run_jack_stage
 
 class ExperimentalSimulation(Simulation):
     KNOWN_STAGES = tuple(sorted(Simulation.KNOWN_STAGES + (2, 3, 7)))
-    REPLAY_DEFAULTS = {"free": 2, **Simulation.REPLAY_DEFAULTS}
 
     def _stages(self) -> dict[int, Stage]:
         return {
@@ -35,12 +34,6 @@ class ExperimentalSimulation(Simulation):
             7: Stage("Stage 7: alternative estimators — full W (axis C) + Wigner (axis D)",
                      lambda o, r, p: self._stage7(o), "any", rays=True),
         }
-
-    def _default_stages(self) -> set[int]:
-        wanted = super()._default_stages()
-        if self.cfg.free_source is not None:
-            wanted.update((2, 3))
-        return wanted
 
     # ------------------------------------------------------------- stage 2+3
 

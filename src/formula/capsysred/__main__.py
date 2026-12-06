@@ -1,4 +1,4 @@
-"""CLI: python3 -m formula.capsysred config.yaml -o out/ [--stages 1,14]
+"""CLI: python3 -m formula.capsysred config.yaml -o out/ --stages 1,14
 [--replay ARCHIVE...]. Stages only read rays: out/rays-modes or the --replay
 archives; recordings come from python -m formula.capsysred.trace_v3."""
 
@@ -8,7 +8,7 @@ import sys
 from .simulation import Simulation
 
 
-STAGES_HELP = ("which stages to run, e.g. 1,14 (default: 1, 14 for a capillary scene); "
+STAGES_HELP = ("which stages to run, e.g. 1,14; "
                "17: experimental archive phase checks or canonical coherence map; "
                "18: experimental archive contour coherence map; "
                "20: wave packet along one circular bore (return fidelity, carpets, far field); "
@@ -25,7 +25,7 @@ def main(argv=None, sim_class=Simulation, prog="python3 -m formula.capsysred",
     parser.add_argument("config", help="YAML with simulation parameters")
     parser.add_argument("-o", "--out", default="capsysred-out",
                         help="output directory (default ./capsysred-out)")
-    parser.add_argument("--stages", default=None, help=stages_help)
+    parser.add_argument("--stages", required=True, help=stages_help)
     parser.add_argument("--replay", metavar="ARCHIVE", default=None,
                         nargs="+",
                         help="rays recording(s) to re-evaluate with the spectrum and "
@@ -37,12 +37,10 @@ def main(argv=None, sim_class=Simulation, prog="python3 -m formula.capsysred",
                              "never traces")
     args = parser.parse_args(argv)
 
-    stages = None
-    if args.stages:
-        stages = sorted({int(s) for s in args.stages.replace(" ", "").split(",")})
-        bad = [s for s in stages if s not in sim_class.KNOWN_STAGES]
-        if bad:
-            parser.error(f"no such stages: {bad}; available {list(sim_class.KNOWN_STAGES)}")
+    stages = sorted({int(s) for s in args.stages.replace(" ", "").split(",")})
+    bad = [s for s in stages if s not in sim_class.KNOWN_STAGES]
+    if bad:
+        parser.error(f"no such stages: {bad}; available {list(sim_class.KNOWN_STAGES)}")
 
     sim = sim_class.from_yaml(args.config)
     result = (sim.replay(args.replay, args.out, stages=stages) if args.replay

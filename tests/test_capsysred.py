@@ -276,7 +276,7 @@ def test_replay_matches_direct_mono(tmp_path):
     _record(sim, str(tmp_path))
     sim.run(str(tmp_path), stages=[14])
     direct = sim.results["stage14:capillary"]
-    sim.replay(str(tmp_path / "rays-modes"), str(tmp_path / "replay"))
+    sim.replay(str(tmp_path / "rays-modes"), str(tmp_path / "replay"), stages=[14])
     rep = sim.results["stage14:capillary"]
     assert rep["rows"] == direct["rows"]
     for key in ("intensity", "density"):
@@ -291,7 +291,7 @@ def test_replay_matches_direct_gaussian(tmp_path):
     _record(sim, str(tmp_path))
     sim.run(str(tmp_path), stages=[14])
     direct = sim.results["stage14:capillary"]
-    sim.replay(str(tmp_path / "rays-modes"), str(tmp_path / "replay"))
+    sim.replay(str(tmp_path / "rays-modes"), str(tmp_path / "replay"), stages=[14])
     rep = sim.results["stage14:capillary"]
     assert rep["rows"] == direct["rows"]
     for key in ("intensity", "density"):
@@ -320,7 +320,7 @@ def test_replay_with_other_material(tmp_path):
     sim.run(str(tmp_path), stages=[14])
     direct = sim.results["stage14:capillary"]
     other = Simulation.from_dict(dict(TINY, material="glass_oe2012"))
-    other.replay(str(tmp_path / "rays-modes"), str(tmp_path / "replay"))
+    other.replay(str(tmp_path / "rays-modes"), str(tmp_path / "replay"), stages=[14])
     rep = other.results["stage14:capillary"]
     assert rep["stats"]["emitted"] == direct["stats"]["emitted"]
     assert rep["stats"]["screen"] == direct["stats"]["screen"]
@@ -750,15 +750,11 @@ def test_scene_stage_preflight_rejects_empty_config(tmp_path, stage):
     assert not out.exists()
 
 
-def test_default_run_and_trace_preflight_reject_empty_config(tmp_path):
+def test_trace_preflight_rejects_empty_config(tmp_path):
     sim = Simulation.from_dict({})
-    run_out = tmp_path / "run"
     trace_out = tmp_path / "trace"
-    with pytest.raises(ValueError, match="requires a free or capillary scene"):
-        sim.run(str(run_out))
     with pytest.raises(ValueError, match="no scene to trace"):
         _record(sim, trace_out)
-    assert not run_out.exists()
     assert not trace_out.exists()
 
 
@@ -1035,7 +1031,7 @@ def test_trace_then_replay(tmp_path):
     # trace_v3 records rays-modes/; replay reads it back with no tracing
     _record(TINY, tmp_path)
     sim = Simulation.from_dict(TINY)
-    sim.replay(str(tmp_path / "rays-modes"), str(tmp_path / "replay"))
+    sim.replay(str(tmp_path / "rays-modes"), str(tmp_path / "replay"), stages=[14])
     assert sim.results["stage14:capillary"]["stats"]["emitted"] > 0
 
 
@@ -1779,7 +1775,7 @@ def test_universal_replay_runs_any_streaming_stage(tmp_path):
             == direct.results["stage14:capillary"]["rows"])
 
 
-def test_replay_defaults_intersect_recorded_and_configured_scenes(tmp_path):
+def test_replay_ignores_recorded_scenes_absent_from_config(tmp_path):
     recorded = tmp_path / "recorded"
     _record(Simulation.from_dict(TINY), str(recorded))
     capillary_only = {
@@ -1787,9 +1783,8 @@ def test_replay_defaults_intersect_recorded_and_configured_scenes(tmp_path):
         "capillary": TINY["capillary"],
     }
     sim = Simulation.from_dict(capillary_only)
-    sim.replay(str(recorded / "rays-modes"), str(tmp_path / "replay"))
+    sim.replay(str(recorded / "rays-modes"), str(tmp_path / "replay"), stages=[14])
     assert "stage14:capillary" in sim.results
-    assert "free" not in sim.results
 
 
 def test_universal_replay_new_spectrum(tmp_path):

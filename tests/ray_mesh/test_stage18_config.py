@@ -5,7 +5,7 @@ import copy
 import pytest
 
 from formula.capsysred.config import B9_DEFAULTS, Config
-from formula.capsysred.simulation import KNOWN_STAGES, Simulation
+from formula.capsysred.simulation import KNOWN_STAGES
 
 
 def _raw():
@@ -65,7 +65,7 @@ def test_b9_invalid_configuration(bad):
         Config(raw).validate_b9_estimator()
 
 
-def test_b9_options_do_not_change_recording_contract_or_default_stages():
+def test_b9_options_do_not_change_recording_contract():
     from formula.capsysred.rays import geometry_metadata
     from formula.capsysred.trace_v3 import archive_fingerprint
 
@@ -75,4 +75,3 @@ def test_b9_options_do_not_change_recording_contract_or_default_stages():
     other = Config(raw)
     assert geometry_metadata(base) == geometry_metadata(other)
     assert archive_fingerprint(base) == archive_fingerprint(other)
-    assert Simulation(base)._default_stages() == Simulation(other)._default_stages() == {1, 14}

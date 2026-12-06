@@ -164,15 +164,14 @@ def test_trace_command_records_all_scenes(tmp_path):
     assert (tmp_path / "rays-modes" / "rays-index.jsonl").read_bytes() == before
 
 
-def test_universal_replay_default_stages_and_guards(tmp_path):
-    # default stages come from the scenes present; stage 9 and absent
-    # scenes are refused
+def test_universal_replay_partial_recording_and_guards(tmp_path):
+    # a capillary-only recording replays stage 14 for a config with both
+    # scenes; stage 9 and absent scenes are refused
     _record({k: v for k, v in TINY.items() if k != "free"}, tmp_path)   # capillary only
     path = str(tmp_path / "rays-modes")
     sim = Simulation.from_dict(TINY)
-    sim.replay(path, str(tmp_path / "rep"))     # -> stage 14 by default
+    sim.replay(path, str(tmp_path / "rep"), stages=[14])
     assert "stage14:capillary" in sim.results
-    assert "free" not in sim.results
     with pytest.raises(ValueError, match="stage 9"):
         Simulation.from_dict(TINY).replay(path, str(tmp_path / "r9"),
                                           stages=[9])

@@ -51,7 +51,7 @@ def test_replay_refuses_a_file_path(tmp_path):
     _archive(tmp_path)
     single = tmp_path / "rays.jsonl.gz"
     single.write_bytes(b"")
-    for stages in ([14], None):
+    for stages in ([14], [1, 14]):
         with pytest.raises(ValueError, match="not a v3 rays archive directory"):
             Simulation.from_dict(RAW).replay(str(single), str(tmp_path / "out"), stages=stages)
     assert not (tmp_path / "out" / "stage14").exists()

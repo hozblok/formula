@@ -79,7 +79,7 @@ def test_canonical_invalid_configuration(bad):
         Config(raw).validate_b5_estimator()
 
 
-def test_b5_section_does_not_change_recording_contract_or_default_stages():
+def test_b5_section_does_not_change_recording_contract():
     from formula.capsysred.rays import geometry_metadata
     from formula.capsysred.trace_v3 import archive_fingerprint
 
@@ -89,8 +89,6 @@ def test_b5_section_does_not_change_recording_contract_or_default_stages():
     other = Config(raw)
     assert geometry_metadata(base) == geometry_metadata(other)
     assert archive_fingerprint(base) == archive_fingerprint(other)
-    assert Simulation(base)._default_stages() == {1, 14}
-    assert Simulation(other)._default_stages() == {1, 14}
 
 
 def test_stage17_requires_a_capillary_before_loading_backend(tmp_path):
