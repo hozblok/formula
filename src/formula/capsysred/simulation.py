@@ -17,7 +17,6 @@ from ..formula import NumberContext
 from .. import xray
 from . import render, schematic
 from .stages import analytic
-from .stages.altcoh import run_alt_stage
 from .stages.beamlets.publication import STAGING_PREFIX, publish_stage11, refuse_stage11_leftovers
 from .stages.beamlets.workers import PeakSampler, _peak_rss, preflight_stage11
 from .stages.beamlets.runner import run_beamlet_stage
@@ -42,9 +41,9 @@ from .shared import format
 from .shared.format import mm, um
 from .shared.physics_constants import FRESNEL_PROBE_THETA
 from .shared.units import (
-    m_to_angstrom, m_to_um, rad_to_mrad, rad_to_urad)
+    m_to_angstrom, m_to_um, rad_to_mrad)
 
-KNOWN_STAGES = (1, 7, 8, 9, 11, 14, 16, 17, 18, 20)
+KNOWN_STAGES = (1, 8, 9, 11, 14, 16, 17, 18, 20)
 
 
 class Stage(NamedTuple):
@@ -335,97 +334,6 @@ class Simulation:
         # to-scale twin: real geometry, 10 traced rays, dimensioned axes
         G = schematic.build_geometry(cfg, "capillary")
         self._save(out_dir, "01a-scheme-traced.svg", schematic.compose(G))
-
-    # ------------------------------------------------------------- stage 7
-
-    def _stage7(self, out_dir):
-        """Alternative estimators (full W — axis C, Wigner — axis D) on the
-        same ray streams as stage 2 (same seed offsets)."""
-        cap = self.cfg.capillary
-        scenes = []
-        if self.cfg.free_source is not None:
-            scenes.append(
-                ("free", "7 alt free (MC)", self.cfg.free_source,
-                 self.cfg.free_screen, None, self._aim_free))
-        if cap is not None:
-            scenes.append(
-                ("capillary", "7 alt capillary (MC)", cap.source, cap.screen,
-                 CapillaryBundle(cap.bores, cap.z0, cap.z1),
-                 self._aim_capillary))
-        rows = []
-        for stage, label, src_cfg, scr_cfg, optic, aim_factory in scenes:
-            if scr_cfg.ny != 1:
-                _log(f"  7 [{stage}]: skipped — 2D screen (ny = {scr_cfg.ny}), estimators are 1D-only")
-                self.report += [
-                    f"## Stage 7 — alternative estimators [{stage}]",
-                    f"- skipped: screen ny = {scr_cfg.ny}, estimators support ny = 1 only",
-                ]
-                continue
-            res = run_alt_stage(self, label, stage, src_cfg, scr_cfg,
-                                optic, aim_factory)
-            self.results[f"alt:{stage}"] = res
-            maps, screen, st = res["maps"], res["screen"], res["stats"]
-            xs_um = [m_to_um(x) for x in screen.xs()]
-            ref_x = xs_um[maps["ref_pixel"]]
-            rms_full = analytic.rms_diff(maps["mu_pair"], maps["mu_full_col"])
-            rms_wig = analytic.rms_diff(maps["mu_pair"], maps["mu_wigner"])
-            imax = max(maps["intensity"]) or 1.0
-            iwmax = max(maps["i_wigner"]) or 1.0
-            rms_int = analytic.rms_diff(
-                [v / imax for v in maps["intensity"]],
-                [v / iwmax for v in maps["i_wigner"]])
-            sub = (f"{res['n_modes']} modes × {res['n_rays']} rays; "
-                   f"RMS pair↔fullW {rms_full:.1e}, pair↔Wigner {rms_wig:.3f}")
-            fig = render.line_chart(
-                [{"xs": xs_um, "ys": maps["mu_pair"], "label": "pairwise (reference)"},
-                 {"xs": xs_um, "ys": maps["mu_full_col"],
-                  "label": "full W, ref column", "dash": "6,4"},
-                 {"xs": xs_um, "ys": maps["mu_wigner"],
-                  "label": "Wigner phase space", "dash": "2,3"}],
-                f"|μ(x, x_ref)| by three estimators [{stage}]",
-                "x on screen, µm", "|μ|", sub,
-                vlines=[(ref_x, "ref")], w=760)
-            self._save(out_dir, f"07-{stage}-alt-mu.svg", fig)
-            extent = (xs_um[0], xs_um[-1], xs_um[0], xs_um[-1])
-            fig = render.heatmap(
-                maps["mu_full"], extent,
-                f"full |μ(x₁, x₂)| (no reference pixel) [{stage}]",
-                "x₁, µm", "x₂, µm",
-                "diagonal band width = coherence length; ray self-pairs off the diagonal",
-                "|μ|", mark=(ref_x, ref_x), vmax=1.0, w=640)
-            self._save(out_dir, f"07-{stage}-alt-fullw.svg", fig)
-            grid, u_lo, u_hi = res["alt"].wigner_grid()
-            fig = render.heatmap(
-                grid, (xs_um[0], xs_um[-1], rad_to_urad(u_lo), rad_to_urad(u_hi)),
-                f"phase space B(x, u) (ray histogram) [{stage}]",
-                "x on screen, µm", "u = dx/dz, µrad",
-                f"u bin {rad_to_urad(res['alt'].du):.2f} µrad; intensity weights, no phases",
-                "B", w=640)
-            self._save(out_dir, f"07-{stage}-alt-wigner.svg", fig)
-            for est, mu in (("pairwise", maps["mu_pair"]),
-                            ("fullw_col", maps["mu_full_col"]),
-                            ("wigner", maps["mu_wigner"])):
-                for i, v in enumerate(mu):
-                    rows.append({"stage": stage, "estimator": est, "pixel": i,
-                                 "x_um": xs_um[i], "mu": v,
-                                 "I": (maps["i_wigner"][i] if est == "wigner"
-                                       else maps["intensity"][i])})
-            self.report += [
-                f"## Stage 7 — alternative estimators [{stage}]",
-                f"- {res['n_modes']} modes × {res['n_rays']} rays; on screen {st['screen']:,} of {st['emitted']:,}",
-                f"- rays: {'reused from the rays file' if res['rays_from'] == 'file' else 'traced'}",
-                f"- RMS(|μ|_pair − |μ|_fullW_col) = {rms_full:.2e} (must be ~0: same sums)",
-                f"- RMS(|μ|_pair − |μ|_Wigner) = {rms_wig:.4f}; RMS(I_pair − I_Wigner, normalized) = {rms_int:.2e}",
-                f"- Fresnel float64 mirror vs mp (center line): |Δr| = {res['fresnel_check']:.1e}",
-                f"- Wigner u bin: {rad_to_urad(res['alt'].du):.3f} µrad",
-                f"- time: {res['seconds']:.1f} s",
-            ]
-        path = os.path.join(out_dir, "mu-alt.jsonl")
-        with open(path, "w", encoding="utf-8") as fh:
-            for row in rows:
-                fh.write(json.dumps(row) + "\n")
-        self.files.append("mu-alt.jsonl")
-        _log("  → mu-alt.jsonl")
 
     # ------------------------------------------------------------- stage 8
 
@@ -1015,8 +923,6 @@ class Simulation:
         cfg = self.cfg
         return {
             1: Stage("Stage 1: simulation layout", lambda o, r, p: self._stage1(o)),
-            7: Stage("Stage 7: alternative estimators — full W (axis C) + Wigner (axis D)",
-                     lambda o, r, p: self._stage7(o), "any", rays=True),
             8: Stage("Stage 8: streaming sketch of W — column + mode spectrum",
                      lambda o, r, p: self._stage8(o), "any", rays=True),
             9: Stage("Stage 9: hit-method cross-validation — "
@@ -1201,7 +1107,7 @@ class Simulation:
         """Run stages from recorded rays archives (v3 directories) — no
         tracing at all.
 
-        Any streaming stage replays (7, 8, 11 and 14; stage 9 validates
+        Any streaming stage replays (8, 11 and 14; stage 9 validates
         live tracers and is refused); default = REPLAY_DEFAULTS of each
         scene present.
         The spectrum and the material may differ from the recording — rays

@@ -56,6 +56,17 @@ def test_stage3_uses_reference_row_for_mc_slice(tmp_path, monkeypatch):
     assert captured["series"][0]["ys"] == mu[0]
 
 
+@pytest.mark.parametrize("stage", [7])
+def test_scene_stage_preflight_rejects_empty_config(tmp_path, stage):
+    sim = Simulation.from_dict({})
+    out = tmp_path / "out"
+    with pytest.raises(
+            ValueError,
+            match=r"require(?:s)? a free or capillary scene"):
+        sim.run(str(out), stages=[stage])
+    assert not out.exists()
+
+
 @pytest.mark.parametrize("stage", [2, 3])
 def test_free_stage_preflight_rejects_missing_free_scene(tmp_path, stage):
     sim = Simulation.from_dict({
