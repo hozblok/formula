@@ -1,14 +1,12 @@
 """Higher ray variations against analytic rays and independent neighbouring paths."""
 
 import math
-from types import SimpleNamespace
 
 import numpy as np
 import pytest
 from scipy.optimize import brentq
 
 from formula import NumberContext
-from formula.capsysred.stages.variational_transport import transport_mode
 from formula.capsysred.stages._ray_jets import Hit, Surface, transport_ray
 from formula.capsysred.walls.wall_cylinder import CylinderWall
 from formula.capsysred.walls.wall_torus import TorusWall
@@ -141,33 +139,6 @@ def _check_nominal_and_fermat(jet, reference):
     np.testing.assert_allclose(gradient, direction[:2] @ np.asarray(jet.Q), rtol=1e-11, atol=1e-11)
 
 
-def test_free_ray_has_analytic_derivatives_and_raw_factorials():
-    source = np.array([0.01, -0.02, -2.0])
-    q = np.array([0.1, 0.2])
-    jet = transport_ray(q, source, 0.0, 5.0, order=4)
-    v = np.r_[q - source[:2], 2.0]
-    r = np.linalg.norm(v)
-    direction = v / r
-    np.testing.assert_allclose(jet.Q, 3.5 * np.eye(2), atol=2e-14)
-    np.testing.assert_allclose(jet.P, (np.eye(2) - np.outer(direction[:2], direction[:2])) / r, atol=2e-14)
-    for i, power in enumerate(jet.powers):
-        if sum(power) >= 2:
-            np.testing.assert_allclose(np.asarray(jet.position)[:, i], 0.0, atol=1e-12)
-    dxxxx_r = -3 / r ** 3 + 18 * v[0] ** 2 / r ** 5 - 15 * v[0] ** 4 / r ** 7
-    dxxyy_r = -1 / r ** 3 + 3 * (v[0] ** 2 + v[1] ** 2) / r ** 5 - 15 * v[0] ** 2 * v[1] ** 2 / r ** 7
-    assert jet.path_length[jet.powers.index((4, 0))] == pytest.approx(3.5 * dxxxx_r, rel=1e-12)
-    assert jet.path_length[jet.powers.index((2, 2))] == pytest.approx(3.5 * dxxyy_r, rel=1e-12)
-    assert jet.direction[0][jet.powers.index((3, 0))] == pytest.approx(dxxxx_r, rel=1e-12)
-    reference = _path_result(source, q, direction, [], 5.0)
-    _check_nominal_and_fermat(jet, reference)
-    mode = {"origin": source, "points": np.array([reference[0][:2]]),
-            "directions": np.array([direction[:2]]), "refl": [[]]}
-    cap = SimpleNamespace(z0=0.0, bores=[{"center": [0.0, 0.0], "radius": 1.0}])
-    old = transport_mode(mode, cap, 5.0)
-    np.testing.assert_allclose(jet.Q, old["Q"][0], atol=2e-14)
-    np.testing.assert_allclose(jet.P, old["P"][0], atol=2e-14)
-
-
 @pytest.mark.parametrize("order", [1, 2])
 def test_lower_orders_preserve_the_first_variations(order):
     jet = transport_ray([0.1, 0.2], [0.0, 0.0, -2.0], 0.0, 5.0, order=order)
@@ -216,27 +187,6 @@ def test_input_iterators_are_reusable_across_seed_sets():
     np.testing.assert_allclose(jet.Q, np.diag([-6.0, 6.0]), atol=1e-13)
 
 
-@pytest.mark.parametrize("q,reflections", [([0.5, 0.15], 1), ([0.6, -0.4], 2)])
-@pytest.mark.parametrize("order", [3, 4])
-@pytest.mark.parametrize("provider", ["expression", "cylinder"])
-def test_cylinder_replay_matches_first_variations_and_high_order_neighbours(q, reflections, order, provider):
-    source, q = np.array([0.08, -0.04, -2.0]), np.array(q)
-    reference = _cylinder_path(q, source)
-    assert len(reference[2]) == reflections
-    surface = _cylinder_surface(provider)
-    jet = transport_ray(q, source, 0.0, 12.0,
-                        hits=[Hit(surface, point) for point in reference[2]], order=order)
-    _check_nominal_and_fermat(jet, reference)
-    mode = {"origin": source, "points": np.array([reference[0][:2]]),
-            "directions": np.array([reference[1][:2]]), "refl": [reference[2]]}
-    cap = SimpleNamespace(z0=0.0, bores=[{"center": [0.0, 0.0], "radius": 1.0}])
-    old = transport_mode(mode, cap, 12.0)
-    assert old["valid"][0], old["diagnostics"]
-    np.testing.assert_allclose(jet.Q, old["Q"][0], rtol=1e-10, atol=1e-10)
-    np.testing.assert_allclose(jet.P, old["P"][0], rtol=1e-10, atol=1e-10)
-    _check_neighbours(jet, q, source, _cylinder_path, order)
-
-
 @pytest.mark.parametrize("provider,surface_factory,trace", [
     ("expression", _cylinder_surface, _cylinder_path),
     ("cylinder", _cylinder_surface, _cylinder_path),
@@ -279,28 +229,6 @@ def test_direct_wall_rejects_bad_and_duplicate_hits(provider, surface_factory, t
         transport_ray(q, source, 0.0, 12.0, [Hit(surface, hit + [0.0, 0.01, 0.0])], order=1)
     with pytest.raises(ValueError, match="position tolerance"):
         transport_ray(q, source, 0.0, 12.0, [Hit(surface, hit), Hit(surface, hit)], order=1)
-
-
-@pytest.mark.parametrize("q,reflections", [([0.4, 0.1], 1), ([0.6, -0.4], 2)])
-@pytest.mark.parametrize("order", [3, 4])
-@pytest.mark.parametrize("provider", ["expression", "torus"])
-def test_torus_replay_matches_independent_root_solved_paths(q, reflections, order, provider):
-    source, q = np.array([0.08, -0.04, -2.0]), np.array(q)
-    reference = _torus_path(q, source)
-    assert len(reference[2]) == reflections
-    surface = _torus_surface(provider)
-    jet = transport_ray(q, source, 0.0, 12.0,
-                        hits=[Hit(surface, point) for point in reference[2]], order=order)
-    _check_nominal_and_fermat(jet, reference)
-    bore = {"center": [0.0, 0.0], "radius": 1.0, "kind": "torus",
-            "bend": {"radius": 100.0, "toward": [1.0, 0.0]}}
-    mode = {"origin": source, "points": np.array([reference[0][:2]]),
-            "directions": np.array([reference[1][:2]]), "refl": [reference[2]]}
-    old = transport_mode(mode, SimpleNamespace(z0=0.0, bores=[bore]), 12.0)
-    assert old["valid"][0], old["diagnostics"]
-    np.testing.assert_allclose(jet.Q, old["Q"][0], rtol=2e-8, atol=1e-8)
-    np.testing.assert_allclose(jet.P, old["P"][0], rtol=2e-8, atol=1e-8)
-    _check_neighbours(jet, q, source, _torus_path, order)
 
 
 @pytest.mark.parametrize("order", [3, 4])

@@ -9,8 +9,8 @@ from formula import NumberContext
 from formula.capsysred.config import _bore
 from formula.capsysred.experimental.method_safe import defect as _b5_defect, phase_audit as stage17
 from formula.capsysred.experimental.beamlets import defect as beamlet_defect
-from formula.capsysred.stages.variational_transport import transport_mode
-from formula.capsysred.stages.ray_mesh.archive import exit_nodes
+from formula.capsysred.experimental.variational_transport import transport_mode
+from formula.capsysred.experimental.ray_mesh.archive import exit_nodes
 from formula.capsysred.surfaces import CapillaryBundle
 from formula.capsysred.shared.types import _APERTURE_REL_TOL
 

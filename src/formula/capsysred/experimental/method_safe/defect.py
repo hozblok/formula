@@ -47,15 +47,15 @@ import numpy as np
 from ... import rays_v3
 from ...shared.apertures import entrance_bore_ids
 from ...shared.types import _RAY_POSITION_TOL_M, _WALL_SURFACE_TOL_M
-from ...stages.variational_transport import (
+from ..variational_transport import (
     _transport_wall,
     count_free_caustics,
     reflect_variations,
     wall_normal_derivative,
 )
-from ...stages import bound_modal
+from .. import bound_modal
 from ...stages._contracts import _screen_spec
-from ...stages._defect_common import (
+from .._defect_common import (
     _channel,
     _disc,
     _shape,

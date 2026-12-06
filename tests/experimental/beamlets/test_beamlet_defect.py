@@ -367,7 +367,7 @@ def test_trace_sampling_sees_the_first_segment_and_the_wavefront_curvature():
     far.x0[0], far.z0[0], far.ux[0], far.z1[0] = -10e-6, -0.01, 1e-3, 0.01
     s = D.trace_sampling(far, bores, None, K, 5e-4, 0.0, z_exit=0.01, a_w=24e-6, share_max=0.01)
     assert s["unresolved_share"] < 1e-30 and s["resolved"]
-    from formula.capsysred.stages import bound_modal as B
+    from formula.capsysred.experimental import bound_modal as B
     aw = 4e-6
     L, zf, w0 = 0.2 * K * aw ** 2, 0.005 * K * aw ** 2, 0.015 * aw
     zr = 0.5 * K * w0 ** 2

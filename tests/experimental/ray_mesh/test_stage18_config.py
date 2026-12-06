@@ -5,7 +5,7 @@ import copy
 import pytest
 
 from formula.capsysred.config import B9_DEFAULTS, Config
-from formula.capsysred.simulation import KNOWN_STAGES
+from formula.capsysred.experimental.simulation import ExperimentalSimulation as Simulation
 
 
 def _raw():
@@ -22,7 +22,7 @@ def test_b9_defaults_are_lazy_and_do_not_change_raw_config():
     assert cfg.raw == before
     assert cfg.b9["carrier_groups"] == 0
     assert cfg.b9["max_triangles_per_batch"] == 40000
-    assert 18 in KNOWN_STAGES
+    assert 18 in Simulation.KNOWN_STAGES
 
 
 def test_b9_custom_options_and_lazy_unknown_keys():

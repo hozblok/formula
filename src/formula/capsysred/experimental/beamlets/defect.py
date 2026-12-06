@@ -56,7 +56,7 @@ from ...surfaces import CapillaryBundle
 from ...fresnel import FloatLineAmplitudes
 from .field import _launch, _reference_pixel
 from ...stages._contracts import _screen_spec
-from ...stages._defect_common import (
+from .._defect_common import (
     _channel,
     _disc,
     _shape,
@@ -68,7 +68,7 @@ from ...stages._defect_common import (
     uniform_mask,
     wall_distance,
 )
-from ...stages import bound_modal
+from .. import bound_modal
 
 RESULT_DIR = "stage11-defect"
 DEFAULTS = {"rays": 50000, "sections": 60, "ring_step": 0.5e-6, "window": 4.0,

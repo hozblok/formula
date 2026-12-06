@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 
 from formula.capsysred.config import B9_DEFAULTS
-from formula.capsysred.stages.ray_mesh.carrier import _mesh, _select_carriers, carrier_field
+from formula.capsysred.experimental.ray_mesh.carrier import _mesh, _select_carriers, carrier_field
 
 
 def shared_edge_diagnostics():
@@ -100,9 +100,10 @@ def test_different_local_origins_translation_and_orientation_preserve_complex_su
                     reason="Optional production carrier route awaits completion of frozen baseline runs")
 @pytest.mark.parametrize("groups", [0, 32])
 def test_optional_carrier_replay_preserves_native_cells_and_source_ensemble(tmp_path, monkeypatch, groups):
-    from formula.capsysred import Simulation, rays_v3
+    from formula.capsysred import rays_v3
+    from formula.capsysred.experimental.simulation import ExperimentalSimulation as Simulation
     from formula.capsysred.rays import geometry_metadata
-    from formula.capsysred.stages.ray_mesh import carrier as _b9_carrier, runner as stage18
+    from formula.capsysred.experimental.ray_mesh import carrier as _b9_carrier, runner as stage18
 
     pytest.importorskip("finufft")
     captured = []

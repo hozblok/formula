@@ -4,8 +4,8 @@ import math
 
 import numpy as np
 
-from .wave.providers.fb.basis import Disc, mode_damping
-from .wave.providers.fb.channel import FBChannel
+from ..stages.wave.providers.fb.basis import Disc, mode_damping
+from ..stages.wave.providers.fb.channel import FBChannel
 
 
 _DISCS = {}

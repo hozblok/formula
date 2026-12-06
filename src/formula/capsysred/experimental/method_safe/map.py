@@ -7,13 +7,13 @@ import shutil
 import time
 from types import SimpleNamespace
 
-from ...stages.variational_transport import bore_area
+from ..variational_transport import bore_area
 
 import numpy as np
 
 from ... import rays_v3
-from ...stages._archive_common import _archive_contract, _dump, _fresnel_product
-from ...stages._map_common import (
+from .._archive_common import _archive_contract, _dump, _fresnel_product
+from .._map_common import (
     _array_counts,
     _atomic_npz,
     _hash,
@@ -25,8 +25,8 @@ from ...stages._map_common import (
 
 
 def _implementation_hashes():
-    own, stages = Path(__file__).parents[1], Path(__file__).parents[2]/"stages"
-    return {name: _hash((own if name.startswith("method_safe/") else stages)/name) for name in
+    base = Path(__file__).parent.parent
+    return {name: _hash(base/name) for name in
             ("method_safe/map.py", "method_safe/field.py", "variational_transport.py",
              "archive_samples.py", "method_safe/runner.py", "method_safe/phase_audit.py",
              "_map_common.py", "_archive_common.py",
@@ -44,9 +44,9 @@ def debiased_observables(field, self_intensity, self_cross, prefix_n, reference)
 
 
 def _mode_job(job):
-    from ...stages.archive_samples import read_sample
+    from ..archive_samples import read_sample
     from .field import reconstruct_field
-    from ...stages.variational_transport import count_free_caustics, det_phase_increment, transport_mode
+    from ..variational_transport import count_free_caustics, det_phase_increment, transport_mode
 
     start = time.perf_counter()
     if _implementation_hashes() != job["implementation_hashes"]:

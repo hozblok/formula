@@ -9,9 +9,8 @@ from .simulation import Simulation
 
 
 STAGES_HELP = ("which stages to run, e.g. 1,14; "
-               "18: experimental archive contour coherence map; "
                "20: wave packet along one circular bore (return fidelity, carpets, far field); "
-               "stages 2, 3, 7, 8, 11 and 17: python3 -m formula.capsysred.experimental")
+               "stages 2, 3, 7, 8, 11, 17 and 18: python3 -m formula.capsysred.experimental")
 
 
 def main(argv=None, sim_class=Simulation, prog="python3 -m formula.capsysred",

@@ -35,7 +35,7 @@ from .shared.physics_constants import FRESNEL_PROBE_THETA
 from .shared.units import (
     m_to_angstrom, m_to_um, rad_to_mrad)
 
-KNOWN_STAGES = (1, 9, 14, 16, 18, 20)
+KNOWN_STAGES = (1, 9, 14, 16, 20)
 
 
 class Stage(NamedTuple):
@@ -74,20 +74,6 @@ def _packet_backend():
             f"Stage 20 requires NumPy and SciPy; missing dependency: {exc.name}"
         ) from exc
     return wave_packet
-
-
-def _b9_backend():
-    """Load optional dependencies only for an explicitly selected Stage 18."""
-    try:
-        from .stages.ray_mesh import runner as stage18
-        import finufft                     # the NUFFT paths import it mid-run
-    except ModuleNotFoundError as exc:
-        if exc.name not in {"numpy", "scipy", "finufft"}:
-            raise
-        raise ValueError(
-            f"Stage 18 requires NumPy, SciPy and FINUFFT; missing dependency: {exc.name}"
-        ) from exc
-    return stage18
 
 
 class Simulation:
@@ -483,27 +469,6 @@ class Simulation:
         self.files += res["files"]
         self.report += res["report"]
 
-    def _preflight18(self, out_dir):
-        backend = _b9_backend()
-        backend.preflight_b9_inputs(self, self.cfg.validate_b9_estimator())
-        backend.preflight_b9_output(out_dir)
-
-    def _stage18(self, out_dir, rays_src=None, stage14_paths=None):
-        """Experimental archive reconstruction with finite contour elements."""
-        opts = self.cfg.validate_b9_estimator()
-        if stage14_paths:
-            paths = list(stage14_paths)
-        elif rays_src is not None:
-            parts = getattr(rays_src, "parts", None)
-            paths = [part.path for part in parts] if parts else [rays_src.path]
-        else:
-            local = self._local_recording(out_dir)
-            paths = [local] if local else None
-        res = _b9_backend().run_b9_stage(self, out_dir, opts, rays_paths=paths, log=_log)
-        self.results["b9"] = res["results"]
-        self.files += res["files"]
-        self.report += res["report"]
-
     def _preflight20(self, out_dir):
         backend = _packet_backend()
         backend.preflight_packet_inputs(self, self.cfg.validate_wave_estimator(), self.cfg.validate_wave_packet())
@@ -558,9 +523,6 @@ class Simulation:
             16: Stage("Stage 16: wave estimator — positive source quadrature, joint W/I",
                       self._stage16, "any", late=True, preflight=self._preflight16,
                       backend=_wave_backend),
-            18: Stage("Stage 18: experimental archive B9 contour reconstruction",
-                      self._stage18, "capillary", late=True, preflight=self._preflight18,
-                      backend=_b9_backend),
             20: Stage("Stage 20: wave packet along the bore — return fidelity, carpets, far field",
                       lambda o, r, p: self._stage20(o), "capillary", late=True,
                       preflight=self._preflight20, backend=_packet_backend),

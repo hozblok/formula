@@ -4,8 +4,8 @@ import numpy as np
 import pytest
 from scipy.integrate import quad
 
-from formula.capsysred.stages.ray_mesh import phase as _b9_phase
-from formula.capsysred.stages.ray_mesh.phase import phase_field
+from formula.capsysred.experimental.ray_mesh import phase as _b9_phase
+from formula.capsysred.experimental.ray_mesh.phase import phase_field
 
 
 SQUARE = np.array([[[-.7, -.4], [.8, -.4], [.8, .6]],

@@ -3,10 +3,10 @@ import numpy as np
 import pytest
 
 from formula.capsysred.config import Config
-from formula.capsysred.stages.ray_mesh.curved import curved_residual_fields
-from formula.capsysred.stages.ray_mesh.workers import _residual_correction
-from tests.ray_mesh.test_b9_curved_mesh import build
-from tests.ray_mesh.test_stage18_curved_integration import curved_scene
+from formula.capsysred.experimental.ray_mesh.curved import curved_residual_fields
+from formula.capsysred.experimental.ray_mesh.workers import _residual_correction
+from tests.experimental.ray_mesh.test_b9_curved_mesh import build
+from tests.experimental.ray_mesh.test_stage18_curved_integration import curved_scene
 
 
 def direct(points, coefficients, x, y, width, k, distance, order=4):

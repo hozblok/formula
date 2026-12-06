@@ -7,7 +7,7 @@ import json
 
 import pytest
 
-from formula.capsysred import Simulation
+from formula.capsysred.experimental.simulation import ExperimentalSimulation as Simulation
 
 
 def make_scene():
@@ -22,6 +22,7 @@ def make_scene():
 
 
 def test_stage18_replay_does_not_scan_a_generic_archive(tmp_path, monkeypatch):
+    import formula.capsysred.experimental.simulation as experimental
     import formula.capsysred.simulation as module
 
     seen = []
@@ -50,7 +51,7 @@ def test_stage18_replay_does_not_scan_a_generic_archive(tmp_path, monkeypatch):
     backend = SimpleNamespace(preflight_b9_inputs=preflight_inputs,
                               preflight_b9_output=preflight_output,
                               run_b9_stage=run)
-    monkeypatch.setattr(module, "_b9_backend", lambda: backend)
+    monkeypatch.setattr(experimental, "_b9_backend", lambda: backend)
     monkeypatch.setattr(module, "RaysReader", refuse_scan)
     monkeypatch.setattr(module, "MultiRaysReader", refuse_scan)
     result = sim.replay("selected-v3-archive", str(tmp_path / "result"), stages=[18])
@@ -60,7 +61,7 @@ def test_stage18_replay_does_not_scan_a_generic_archive(tmp_path, monkeypatch):
 
 
 def test_stage18_input_preflight_precedes_output_creation(tmp_path, monkeypatch):
-    import formula.capsysred.simulation as module
+    import formula.capsysred.experimental.simulation as module
 
     def reject(*args, **kwargs):
         raise ValueError("injected Stage 18 preflight rejection")
@@ -74,7 +75,7 @@ def test_stage18_input_preflight_precedes_output_creation(tmp_path, monkeypatch)
 
 
 def test_stage18_requires_capillary_before_backend_load(tmp_path, monkeypatch):
-    import formula.capsysred.simulation as module
+    import formula.capsysred.experimental.simulation as module
 
     monkeypatch.setattr(module, "_b9_backend", lambda: pytest.fail("backend loaded"))
     sim = Simulation.from_dict({
@@ -94,9 +95,10 @@ def test_stage18_cli_dispatches_explicit_stage(tmp_path, monkeypatch):
         calls.append((paths, out, stages))
         return {"out_dir": out, "files": []}
 
-    monkeypatch.setattr(cli.Simulation, "from_yaml", lambda path: SimpleNamespace(replay=replay))
+    monkeypatch.setattr(Simulation, "from_yaml", lambda path: SimpleNamespace(replay=replay))
     out = str(tmp_path / "result")
-    assert cli.main(["scene.yaml", "--stages", "18", "--replay", "archive", "-o", out]) == 0
+    assert cli.main(["scene.yaml", "--stages", "18", "--replay", "archive", "-o", out],
+                    sim_class=Simulation) == 0
     assert calls == [(["archive"], out, [18])]
 
 
@@ -104,8 +106,8 @@ def test_stage18_cli_dispatches_explicit_stage(tmp_path, monkeypatch):
 @pytest.mark.parametrize("when", ["before_worker", "after_worker"])
 def test_stage18_rejects_archive_metadata_changes(tmp_path, monkeypatch, metadata, when):
     from formula.capsysred import rays_v3
-    from formula.capsysred.stages.ray_mesh import workers as stage18
-    from tests.ray_mesh.test_stage18_improvements import raw_scene, make_archive
+    from formula.capsysred.experimental.ray_mesh import workers as stage18
+    from tests.experimental.ray_mesh.test_stage18_improvements import raw_scene, make_archive
 
     pytest.importorskip("finufft")
     raw = raw_scene()

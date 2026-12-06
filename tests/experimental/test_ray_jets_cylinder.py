@@ -8,7 +8,7 @@ import pytest
 
 from formula import NumberContext
 from formula.capsysred.stages._ray_jets import Hit, transport_ray
-from formula.capsysred.stages.variational_transport import transport_mode
+from formula.capsysred.experimental.variational_transport import transport_mode
 from formula.capsysred.walls.wall_cylinder import CylinderWall
 
 

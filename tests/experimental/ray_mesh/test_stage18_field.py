@@ -3,8 +3,8 @@
 import numpy as np
 import pytest
 
-from formula.capsysred.stages.ray_mesh.workers import refine_chirped_mesh
-from formula.capsysred.stages.ray_mesh.contour import fresnel_from_chirped
+from formula.capsysred.experimental.ray_mesh.workers import refine_chirped_mesh
+from formula.capsysred.experimental.ray_mesh.contour import fresnel_from_chirped
 
 
 def test_subdivision_preserves_affine_phase_and_complex_amplitude():

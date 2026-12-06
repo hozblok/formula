@@ -4,7 +4,8 @@ Stage 2 (free space) pushes the ray stream through the jackknife estimator
 (optic = None); stage 3 is the deterministic free-space reference; stage 7
 feeds the same rays to the full-W and Wigner estimators, stage 8 to the
 streaming sketch of W, stage 11 to the Gaussian beamlet estimator. Stage 17
-audits the archive phases or reconstructs the canonical coherence map.
+audits the archive phases or reconstructs the canonical coherence map, stage 18
+the contour coherence map.
 """
 
 import json
@@ -44,6 +45,20 @@ def _b5_backend():
     return stage17
 
 
+def _b9_backend():
+    """Load optional dependencies only for an explicitly selected Stage 18."""
+    try:
+        from .ray_mesh import runner as stage18
+        import finufft                     # the NUFFT paths import it mid-run
+    except ModuleNotFoundError as exc:
+        if exc.name not in {"numpy", "scipy", "finufft"}:
+            raise
+        raise ValueError(
+            f"Stage 18 requires NumPy, SciPy and FINUFFT; missing dependency: {exc.name}"
+        ) from exc
+    return stage18
+
+
 def _open_jsonl(path: str):
     """The staged mu-beamlet.jsonl writer (a seam for failure injection)."""
     return open(path, "w", encoding="utf-8")
@@ -55,7 +70,7 @@ def _make_sampler():
 
 
 class ExperimentalSimulation(Simulation):
-    KNOWN_STAGES = tuple(sorted(Simulation.KNOWN_STAGES + (2, 3, 7, 8, 11, 17)))
+    KNOWN_STAGES = tuple(sorted(Simulation.KNOWN_STAGES + (2, 3, 7, 8, 11, 17, 18)))
 
     def _stages(self) -> dict[int, Stage]:
         return {
@@ -73,6 +88,9 @@ class ExperimentalSimulation(Simulation):
             17: Stage("Stage 17: experimental archive B5 reconstruction",
                       self._stage17, "capillary", late=True, preflight=self._preflight17,
                       backend=_b5_backend),
+            18: Stage("Stage 18: experimental archive B9 contour reconstruction",
+                      self._stage18, "capillary", late=True, preflight=self._preflight18,
+                      backend=_b9_backend),
         }
 
     # ------------------------------------------------------------- stage 2+3
@@ -558,6 +576,29 @@ class ExperimentalSimulation(Simulation):
             paths = [local] if local else None
         res = _b5_backend().run_b5_stage(self, out_dir, opts, rays_paths=paths, log=_log)
         self.results["b5"] = res["results"]
+        self.files += res["files"]
+        self.report += res["report"]
+
+    # ------------------------------------------------------------- stage 18
+
+    def _preflight18(self, out_dir):
+        backend = _b9_backend()
+        backend.preflight_b9_inputs(self, self.cfg.validate_b9_estimator())
+        backend.preflight_b9_output(out_dir)
+
+    def _stage18(self, out_dir, rays_src=None, stage14_paths=None):
+        """Experimental archive reconstruction with finite contour elements."""
+        opts = self.cfg.validate_b9_estimator()
+        if stage14_paths:
+            paths = list(stage14_paths)
+        elif rays_src is not None:
+            parts = getattr(rays_src, "parts", None)
+            paths = [part.path for part in parts] if parts else [rays_src.path]
+        else:
+            local = self._local_recording(out_dir)
+            paths = [local] if local else None
+        res = _b9_backend().run_b9_stage(self, out_dir, opts, rays_paths=paths, log=_log)
+        self.results["b9"] = res["results"]
         self.files += res["files"]
         self.report += res["report"]
 

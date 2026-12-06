@@ -7,7 +7,9 @@ import json
 import numpy as np
 import pytest
 
-from formula.capsysred import Simulation, rays_v3
+from formula.capsysred import rays_v3
+
+from formula.capsysred.experimental.simulation import ExperimentalSimulation as Simulation
 from formula.capsysred.config import Config
 from formula.capsysred.rays import geometry_metadata
 
@@ -94,7 +96,7 @@ def test_parallel_replay_matches_serial(tmp_path):
 
 @pytest.mark.parametrize("retrace", [False, True])
 def test_replay_new_routes_use_saved_source_origins_and_complex_moments(tmp_path, monkeypatch, retrace):
-    from formula.capsysred.stages.ray_mesh import phase as _b9_phase, publication, runner as stage18
+    from formula.capsysred.experimental.ray_mesh import phase as _b9_phase, publication, runner as stage18
 
     pytest.importorskip("finufft")
     raw = raw_scene()
