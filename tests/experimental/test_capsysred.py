@@ -542,7 +542,7 @@ def test_beamlet_native_deposit_matches_python():
     # records, native on/off -> the same maps to float64 roundoff
     from types import SimpleNamespace
     from formula.capsysred.experimental.beamlets.field import BeamletField
-    from formula.capsysred.native import make_beamlet_grid
+    from formula.capsysred.experimental.beamlets.native import make_beamlet_grid
     from formula.capsysred.screen import ScreenGrid
     from formula.capsysred.shared.types import RayRecord
 
@@ -1387,7 +1387,7 @@ def test_beamlet_jackknife_skips_sole_mode_pixels():
     # be skipped — sigma exactly 0 plus the don't-trust flag, not noise
     from types import SimpleNamespace
     from formula.capsysred.experimental.beamlets.field import BeamletField
-    from formula.capsysred.native import make_beamlet_grid
+    from formula.capsysred.experimental.beamlets.native import make_beamlet_grid
     from formula.capsysred.screen import ScreenGrid
     lines = spectral_lines({"mode": "monochromatic"}, NumberContext(32)("8.0"))
     scr = ScreenGrid(SimpleNamespace(z=0.1, nx=401, ny=1, center=[0.0, 0.0],
@@ -1449,7 +1449,7 @@ def test_beamlet_tail_ray_deposit_stays_finite():
     # finite across an e^-30 dynamic range
     from types import SimpleNamespace
     from formula.capsysred.experimental.beamlets.field import BeamletField
-    from formula.capsysred.native import make_beamlet_grid
+    from formula.capsysred.experimental.beamlets.native import make_beamlet_grid
     from formula.capsysred.screen import ScreenGrid
     lines = spectral_lines({"mode": "monochromatic"}, NumberContext(32)("8.0"))
     scr = ScreenGrid(SimpleNamespace(z=0.5, nx=101, ny=3, center=[0.0, 0.0],
@@ -1483,7 +1483,7 @@ def test_beamlet_native_lensed_bounces_match_python():
     from types import SimpleNamespace
     from formula.capsysred.experimental.beamlets.field import BeamletField
     from formula.capsysred.experimental.beamlets.gamma import bounce_lenses
-    from formula.capsysred.native import make_beamlet_grid
+    from formula.capsysred.experimental.beamlets.native import make_beamlet_grid
     from formula.capsysred.screen import ScreenGrid
     from formula.capsysred.shared.types import RayRecord
     if make_beamlet_grid(1, 1, 0.0, 0.0, 1.0, 1.0, [1.0], [1.0], [1.0],
@@ -1543,7 +1543,7 @@ def test_beamlet_native_multimode_fold_matches_python():
     # dicts: mu, sigma_jack, dubious, intensity, density must coincide
     from types import SimpleNamespace
     from formula.capsysred.experimental.beamlets.field import BeamletField
-    from formula.capsysred.native import make_beamlet_grid
+    from formula.capsysred.experimental.beamlets.native import make_beamlet_grid
     from formula.capsysred.screen import ScreenGrid
     from formula.capsysred.shared.types import RayRecord
     if make_beamlet_grid(1, 1, 0.0, 0.0, 1.0, 1.0, [1.0], [1.0], [1.0],
@@ -1749,7 +1749,7 @@ def test_beamlet_native_matches_python_on_skew_curved_chains():
     from types import SimpleNamespace
     from formula.capsysred.experimental.beamlets.field import BeamletField
     from formula.capsysred.experimental.beamlets.gamma import bounce_lenses
-    from formula.capsysred.native import make_beamlet_grid
+    from formula.capsysred.experimental.beamlets.native import make_beamlet_grid
     from formula.capsysred.screen import ScreenGrid
     from formula.capsysred.shared.types import RayRecord
     if make_beamlet_grid(1, 1, 0.0, 0.0, 1.0, 1.0, [1.0], [1.0], [1.0],
@@ -2260,12 +2260,12 @@ def test_stage11_part_queue_is_bounded_with_a_slow_merger(tmp_path, monkeypatch)
 def test_stage11_env_is_read_only_by_stage11(tmp_path, monkeypatch):
     # CAPSYSRED_STAGE11_JOBS does not touch other stages; an invalid
     # value is refused only when stage 11 runs
-    from formula.capsysred.env import Env
+    from formula.capsysred.experimental.beamlets.workers import stage11_jobs
     monkeypatch.setenv("CAPSYSRED_STAGE11_JOBS", "x")
     with pytest.raises(ValueError):
-        Env.stage11_jobs()
+        stage11_jobs()
     monkeypatch.setenv("CAPSYSRED_STAGE11_JOBS", "")
-    assert Env.stage11_jobs() == 1
+    assert stage11_jobs() == 1
     out = tmp_path / "s14"
     sim = Simulation.from_dict(TINY)
     _record(sim, str(out))
@@ -2280,7 +2280,7 @@ def test_stage11_export_and_accumulator_memory_do_not_grow_with_modes():
     # fold_export retains nothing and the fixed-point accumulator has a
     # fixed size, so the peak working set stops growing after the first modes
     from array import array
-    from formula.capsysred.native import exact_accumulator, make_beamlet_grid
+    from formula.capsysred.experimental.beamlets.native import exact_accumulator, make_beamlet_grid
     from formula.capsysred.experimental.beamlets.workers import _peak_rss
     if _peak_rss() == 0:
         pytest.skip("peak working set unavailable on this platform")
@@ -2509,3 +2509,191 @@ def test_stage11_repeated_jsonl_write_failure_still_cleans_up(tmp_path, monkeypa
 def test_vcz_reference_sane():
     assert vcz_mu(0.0, "gaussian", 2e-6, 1.55e-10, 0.14) == 1.0
     assert vcz_mu(5e-6, "gaussian", 2e-6, 1.55e-10, 0.14) < 0.1
+
+
+def test_native_beamlet_box_clamps_a_huge_spot():
+    # a spot far wider than 2^31 pixels still deposits, clipped to the grid
+    from formula.capsysred.experimental.beamlets.native import make_beamlet_grid
+    k = 4.0e10
+    g = make_beamlet_grid(5, 5, -1e-6, -1e-6, 2e-6, 2e-6, [k], [1.0], [1.0], 3.0)
+    g.add(0, 0.0, 0.0, 1.0 + 0j, 0.0, 0.0, complex(0.0, -1e-3), 0j,
+          complex(0.0, -1e-3), 1.0e6, 1.0e6)
+    assert all(abs(g.at(0, p)) > 0.0 for p in range(25))
+
+
+def _grid2(nl=1):
+    """2-pixel, 1-row unit grid with nl lines; skips when the extension is stale."""
+    from formula.capsysred.experimental.beamlets.native import make_beamlet_grid
+    g = make_beamlet_grid(2, 1, 0.0, 0.0, 2.0, 1.0, [1.0] * nl, [1.0] * nl,
+                          [1.0] * nl, 3.0)
+    if g is None or not hasattr(g, "fold_export"):
+        pytest.skip("BeamletGrid.fold_export missing from the built extension")
+    return g
+
+
+def _put(g, line, pixel, value):
+    if value != 0:
+        g.add(line, pixel + 0.5, 0.5, complex(value), 0.0, 0.0, 0j, 0j, 0j, 0.0, 0.0)
+
+
+def _oracle_vs_shared(modes, nl):
+    """Oracle (fold + retained rows + native jackknife) against the shared
+    path (fold_export + ExactAccumulator + jackknife_tile) on two pixels,
+    reference = pixel 0. Returns ((W, I, (mu, err, dub)) old, same new)."""
+    from array import array
+    from formula.capsysred.experimental.beamlets.native import exact_accumulator, jackknife_tile
+    old, new = _grid2(nl), _grid2(nl)
+    acc = exact_accumulator(2)
+    w_rows, i_rows, irefs = b"", b"", []
+    for fields in modes:
+        old.clear()
+        new.clear()
+        for pixel, per_line in fields.items():
+            for line, v in enumerate(per_line):
+                _put(old, line, pixel, v)
+                _put(new, line, pixel, v)
+        iref_old = old.fold([1.0] * nl, 0)
+        w_row, i_row, dw, di, iref_new = new.fold_export([1.0] * nl, 0)
+        assert iref_new == iref_old
+        w_rows += w_row
+        i_rows += i_row
+        irefs.append(iref_new)
+        acc.add(dw, di, array("I", [0, 0]).tobytes())
+    # nothing accumulates inside the exporting grid
+    assert set(array("d", new.totals()[0])) == {0.0}
+    assert set(array("d", new.totals()[1])) == {0.0}
+    eps = (16 + nl) * 2.0 ** -24
+    w_old, i_old = (array("d", b) for b in old.totals())
+    w_new, i_new = (array("d", b) for b in acc.totals())
+    jk_old = tuple(bytes(b) for b in old.jackknife(0, eps))
+    jk_new = tuple(bytes(b) for b in jackknife_tile(
+        w_new.tobytes(), i_new.tobytes(), i_new[0], w_rows, i_rows, irefs, eps)[:3])
+    return (list(w_old), list(i_old), jk_old), (list(w_new), list(i_new), jk_new)
+
+
+def test_stage11_fold_export_equals_fold_on_dyadic_scenes():
+    # dyadic amplitudes make the old left fold exact, so the shared
+    # path must reproduce totals, mu, sigma and flags byte for byte; the
+    # cases cover a dark reference, a sole-mode pixel and n_loo < 2
+    scenes = [
+        [{0: [1.0], 1: [0.5]}, {0: [0.25], 1: [2.0]}, {0: [1.0], 1: [-0.5]},
+         {0: [0.5], 1: [0.125]}],                                    # plain
+        [{0: [0.0], 1: [0.5]}, {0: [0.0], 1: [0.25]}],              # dark reference
+        [{0: [1.0], 1: [0.5]}, {0: [1.0], 1: [0.0]}, {0: [1.0], 1: [0.0]}],  # sole-mode pixel
+        [{0: [1.0], 1: [0.5]}],                                     # n_loo < 2
+        [{0: [1.0, 0.5], 1: [0.25, -0.5]}, {0: [0.5, 0.5], 1: [1.0, 0.125]}],  # two lines
+    ]
+    for modes in scenes:
+        nl = len(next(iter(modes[0].values())))
+        old, new = _oracle_vs_shared(modes, nl)
+        assert old == new, modes
+
+
+def test_stage11_fold_export_s2_cancellation_and_random_band():
+    # the S2 scene (per-line float32 cancellation) and random 41-line modes:
+    # i_ref agrees exactly, totals within the M*L*eps left-fold bound
+    import random
+    a = math.sqrt(1e-5)
+    s2 = [{0: [1, 1, 1], 1: [1, 2.0 ** -25, -1]},
+          {0: [a, 0, 0], 1: [1j * a, 0, 0]},
+          {0: [a, 0, 0], 1: [-1j * a, 0, 0]}]
+    old, new = _oracle_vs_shared(s2, 3)
+    assert old[2] == new[2]          # identical rows: identical jackknife
+    rng = random.Random(7)
+    modes = [{0: [complex(rng.uniform(-1, 1), rng.uniform(-1, 1)) for _ in range(41)],
+              1: [complex(rng.uniform(-1, 1), rng.uniform(-1, 1)) for _ in range(41)]}
+             for _ in range(5)]
+    old, new = _oracle_vs_shared(modes, 41)
+    bound = 5 * 41 * 2.0 ** -53
+    for p in range(2):
+        assert abs(old[1][p] - new[1][p]) <= 3 * bound * abs(new[1][p])
+        assert abs(old[0][p] - new[0][p]) <= 3 * bound * math.sqrt(new[1][p] * new[1][0])
+
+
+def test_stage11_exact_accumulator_is_exact_and_order_free():
+    # spread/cancellation examples under permutations, the
+    # math.fsum / Fraction oracles, subnormals, ties-to-even, overflow, NaN
+    import random
+    from array import array
+    from fractions import Fraction
+    from formula.capsysred.experimental.beamlets.native import exact_accumulator
+
+    def total(values, npix=1):
+        acc = exact_accumulator(npix)
+        for v in values:
+            acc.add(array("d", [v, -v] * npix).tobytes(),
+                    array("d", [v] * npix).tobytes(),
+                    array("I", [1] * npix).tobytes())
+        w_b, i_b = acc.totals()
+        w, i = array("d", w_b), array("d", i_b)
+        dens = array("Q", acc.density())
+        assert w[0] == i[0] and w[1] == -i[0]
+        assert dens[0] == len(values) == acc.n_terms
+        return i[0]
+
+    rng = random.Random(3)
+    five = [2.0 ** 100, 2.0 ** 44, 2.0 ** -12, 2.0 ** -68, 2.0 ** -124]
+    cancel = five + [-t for t in five[:-1]]
+    for _ in range(20):
+        rng.shuffle(cancel)
+        assert total(cancel) == 2.0 ** -124
+    eleven = [2.0 ** (-100 * k) for k in range(11)]
+    cancel = eleven + [-p for p in eleven[:-1]]
+    for _ in range(20):
+        rng.shuffle(cancel)
+        assert total(cancel) == 2.0 ** -1000
+    for _ in range(10):
+        values = [rng.uniform(-1, 1) * 10.0 ** rng.randint(-40, 40) for _ in range(300)]
+        values += [-v for v in values[:150]]
+        assert total(values) == math.fsum(values)
+        exact = sum(Fraction(v) for v in values)
+        assert Fraction(total(values)) == Fraction(float(exact)) or total(values) == math.fsum(values)
+    assert total([5e-324] * 3) == 1.5e-323
+    assert total([1.0, 2.0 ** -53]) == 1.0                       # tie -> even
+    assert total([1.0 + 2.0 ** -52, 2.0 ** -53]) == 1.0 + 2.0 ** -51   # tie -> even (up)
+    mx = 1.7976931348623157e308
+    assert total([mx, mx, -mx]) == mx                           # fsum would overflow
+    with pytest.raises(OverflowError):
+        total([mx, mx])
+    with pytest.raises(ValueError):
+        total([float("inf")])
+    with pytest.raises(ValueError):
+        total([float("nan")])
+    assert total([-1.0, -2.0, 0.5]) == -2.5
+    acc = exact_accumulator(3)
+    with pytest.raises(ValueError):
+        acc.add(b"\0" * 16, b"\0" * 8, b"\0" * 4)   # wrong sizes
+
+
+def test_stage11_loo_boundary_scene_is_order_free():
+    # a four-mode LOO-mask boundary case: the shared path gives
+    # one answer (the correctly rounded total) whatever the mode order
+    from array import array
+    from formula.capsysred.experimental.beamlets.native import exact_accumulator, jackknife_tile
+    vals = [1.0, 0.00032400501314366664, 0.0005270135523230406, 0.000794076479340319]
+    eps = 17 * 2.0 ** -24
+
+    def run(order):
+        g = _grid2(1)
+        acc = exact_accumulator(2)
+        rows_w, rows_i, irefs = [None] * 4, [None] * 4, [None] * 4
+        for s in order:
+            g.clear()
+            _put(g, 0, 0, 1.0)
+            _put(g, 0, 1, vals[s])
+            w_row, i_row, dw, di, iref = g.fold_export([1.0], 0)
+            rows_w[s], rows_i[s], irefs[s] = w_row, i_row, iref
+            acc.add(dw, di, array("I", [0, 0]).tobytes())
+        w_b, i_b = acc.totals()
+        i = array("d", i_b)
+        band = (4 * 1 + 1) * 2.0 ** -53          # (M*L + 1)*eps
+        mu, err, dub, bnd = jackknife_tile(w_b, i_b, i[0], b"".join(rows_w),
+                                           b"".join(rows_i), irefs, eps, band)
+        return i[1], array("d", err)[1], bytes(dub), bytes(bnd)
+
+    results = {run(order) for order in ([0, 1, 2, 3], [3, 2, 1, 0], [2, 0, 3, 1])}
+    assert len(results) == 1
+    i_pix, sigma, _, boundary = results.pop()
+    assert i_pix == 1.000001013279988
+    assert sigma == pytest.approx(0.00015708582338239672, rel=1e-12)
+    assert boundary == b"\x00\x01"       # exactly the boundary pixel

@@ -16,7 +16,6 @@ import time
 
 from .. import render
 from ..config import load
-from ..env import Env
 from ..rays import recorded_plane
 from ..shared.common import log as _log
 from ..shared.format import mm, um
@@ -27,7 +26,7 @@ from ..surfaces import CapillaryBundle
 from . import analytic
 from .altcoh import run_alt_stage
 from .beamlets.publication import STAGING_PREFIX, publish_stage11, refuse_stage11_leftovers
-from .beamlets.workers import PeakSampler, _peak_rss, preflight_stage11
+from .beamlets.workers import PeakSampler, _peak_rss, preflight_stage11, stage11_jobs
 from .beamlets.runner import run_beamlet_stage
 from .config import ExperimentalConfig
 from .jackknife import run_jack_stage
@@ -350,7 +349,7 @@ class ExperimentalSimulation(Simulation):
         capillary screens re-bin the same records onto each plane."""
         self.cfg.validate_beamlet()
         cap = self.cfg.capillary
-        jobs = Env.stage11_jobs()
+        jobs = stage11_jobs()
         t_stage = time.time()
         refuse_stage11_leftovers(out_dir)
         for est in preflight_stage11(self, out_dir, jobs):

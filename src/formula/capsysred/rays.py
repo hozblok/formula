@@ -11,7 +11,7 @@ bounce points in float64 (enough for the float estimators, stages
 trace.lean_rays writes opl/sins as float64 json numbers and drops refl
 (the fingerprint gains "lean": true): the estimators and rescreen are
 bit-identical (they float() these fields anyway), the archive shrinks ~4x
-on bounce-heavy scenes; the beamlet stage refuses such an archive
+on bounce-heavy scenes; the experimental stage 11 refuses such an archive
 (require_full_rows).
 """
 

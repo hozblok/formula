@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import pytest
 
 from formula.capsysred.experimental.simulation import ExperimentalSimulation as Simulation
-from formula.capsysred.native import make_beamlet_grid
+from formula.capsysred.experimental.beamlets.native import make_beamlet_grid
 from formula.capsysred.screen import ScreenGrid
 from formula.capsysred.shared.types import RayRecord
 from formula.capsysred.spectrum import spectral_lines
@@ -252,7 +252,7 @@ def test_negative_u_intensity_is_dubious_in_every_path():
     if not _grid_ok():
         pytest.skip("BeamletGrid without self pairs in the built .so")
     import numpy as np
-    from formula.capsysred.native import jackknife_tile
+    from formula.capsysred.experimental.beamlets.native import jackknife_tile
     lines = _lines(1)
     scr = ScreenGrid(SimpleNamespace(z=0.06, nx=21, ny=5, center=[0.0, 0.0],
                                      edge_x=1.2e-5, edge_y=6.0e-6))

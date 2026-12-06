@@ -62,7 +62,7 @@ DEFAULTS = {
     },
     # lean_rays: drop refl and write opl/sins as float64 in the rays file —
     # the estimators read floats anyway (bit-identical); the file cannot
-    # feed the beamlet stage.
+    # feed the experimental stage 11.
     "trace": {"max_bounces": 200, "amplitude_min": 1.0e-6, "lean_rays": False},
     # stage 1: rays traced onto the to-scale schematic (01a-scheme-traced.svg)
     "schematic": {"n_rays": 10},

@@ -12,7 +12,7 @@ from types import SimpleNamespace
 from typing import NamedTuple
 
 from ...fresnel import FloatLineAmplitudes
-from ...native import jackknife_tile
+from .native import jackknife_tile
 from ... import rays_v3
 from ...rays import metadata_equal
 from ...screen import ScreenGrid
@@ -28,6 +28,24 @@ _TILE_BYTES = 256 << 20
 _R_PY = 400 << 20
 _ACC_BYTES_PER_PIXEL = 816
 _PREFLIGHT_MARGIN = 1.3
+
+STAGE11_JOBS = "CAPSYSRED_STAGE11_JOBS"
+
+
+def stage11_jobs() -> int:
+    """Parallel stage-11 mode workers; unset/empty = 1."""
+    value = os.environ.get(STAGE11_JOBS, "")
+    if not value.strip():
+        return 1
+    try:
+        jobs = int(value)
+    except ValueError:
+        jobs = 0
+    if jobs < 1:
+        raise ValueError(
+            f"{STAGE11_JOBS} must be a positive integer, got {value!r}"
+        )
+    return jobs
 
 
 class ModeTask(NamedTuple):
