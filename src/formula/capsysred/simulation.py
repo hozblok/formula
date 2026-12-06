@@ -320,13 +320,10 @@ class Simulation:
             ],
         }
         if cfg.free_source is not None:
-            info["description"].extend((
-                "Free-field pipeline: |μ| without optics (MC) + van "
-                "Cittert–Zernike analytics.",
+            info["description"].append(
                 f"Free-field scene: source {um(cfg.free_source.size)} at "
                 f"z = {mm(cfg.free_source.position[2])}, screen "
-                f"z = {mm(cfg.free_screen.z)}.",
-            ))
+                f"z = {mm(cfg.free_screen.z)}.")
         if cap.screens:
             info["screen_label"].append(
                 "+" + ", ".join(f"z = {mm(s.z)}" for s in cap.screens))
