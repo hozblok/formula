@@ -6,7 +6,7 @@ import pytest
 from formula import NumberContext
 from formula.capsysred.config import _bore
 from formula.capsysred.experimental.apertures import entrance_bore_ids
-from formula.capsysred.shared.types import _APERTURE_REL_TOL
+from formula.capsysred.experimental.apertures import _APERTURE_REL_TOL
 from formula.capsysred.experimental.method_safe import defect as _b5_defect, phase_audit as stage17
 from formula.capsysred.experimental.beamlets import defect as beamlet_defect
 from formula.capsysred.experimental.variational_transport import transport_mode

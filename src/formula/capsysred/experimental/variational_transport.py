@@ -9,8 +9,9 @@ from ..config import _bore
 from .apertures import (
     bore_inside, entrance_bore_ids, is_polygon, polygon_apothems, polygon_faces,
 )
+from ._ray_jets import _GRAZING_SIN_MIN
 from ..shared.types import (
-    _FLOAT64_SCALE_FLOOR, _GRAZING_SIN_MIN, _LAGRANGIAN_DEFECT_TOL,
+    _FLOAT64_SCALE_FLOOR, _LAGRANGIAN_DEFECT_TOL,
     _RAY_DIRECTION_TOL, _RAY_POSITION_TOL_M, _WALL_SURFACE_TOL_M,
 )
 from ..surfaces import _make_wall

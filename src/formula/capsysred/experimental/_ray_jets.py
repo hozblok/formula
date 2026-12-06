@@ -83,7 +83,7 @@ from ...backend import round_up_precision
 from ..shared.implicit_surface import Surface
 from ..shared.jets import _Algebra, _Jet
 from ..shared.nums import vadd, vdot, vnorm, vscale, vsub, vunit
-from ..shared.types import _GRAZING_SIN_MIN, _RAY_POSITION_TOL_M
+from ..shared.types import _RAY_POSITION_TOL_M
 from .validation import finite_vector
 from ..surfaces import ImplicitWall, Mirror
 from ..walls.wall_cylinder import CylinderWall
@@ -91,6 +91,12 @@ from ..walls.wall_funnel import FunnelWall
 from ..walls.wall_polygon import PolygonFace, PolygonWall
 from ..walls.wall_revolution import RevolutionWall
 from ..walls.wall_torus import TorusWall
+
+# Minimum permitted abs(u dot N) for unit ray direction u and wall normal N
+# (dimensionless): the sine of the grazing angle measured from the wall.
+# Hit-time derivatives divide by u dot N; values at or below this threshold
+# mark a grazing trajectory as numerically unreliable.
+_GRAZING_SIN_MIN = 1e-9
 
 
 @dataclass(frozen=True)
