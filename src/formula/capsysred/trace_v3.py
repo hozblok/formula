@@ -41,8 +41,7 @@ from .shared.types import ray_record
 from .trace import trace_ray
 
 # aim draws per ray, asserted by tests (rng skip counts)
-SCENES = {"capillary": {"tag": rays.SceneSeed.CAPILLARY, "draws": 3},
-          "free": {"tag": rays.SceneSeed.FREE, "draws": 2}}
+SCENES = {"capillary": {"draws": 3}, "free": {"draws": 2}}
 AIM_DRAWS = SCENES["capillary"]["draws"]
 MAX_JOBS = 1024
 
@@ -103,7 +102,7 @@ def _trace_section(archive, scene, mode, r0, r1, origin_str, lean, level):
     tmp = final + ".tmp"
     if os.path.lexists(tmp):
         os.remove(tmp)
-    rng = rays.stream_rng(cfg.seed, SCENES[scene]["tag"], mode)
+    rng = rays.stream_rng(cfg.seed, scene, mode)
     origin = Source(src, rng).mode_origin()
     if origin_str is None:
         origin_str = [rays.archive_text(c) for c in origin]

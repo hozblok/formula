@@ -13,7 +13,7 @@ from ...intersect import RaySurface
 from ..native import compile_optic, trace_ray_native
 from ..shared.nums import lift, vadd, vscale
 from ..shared.progress import Progress
-from ..rays import SceneSeed, stream_rng
+from ..rays import stream_rng
 from ..source import Source
 from ..surfaces import CapillaryBundle
 from ..shared.types import _EPS_T, _ONWALL_TOL, _TCAP_TOL, HitMethod
@@ -82,7 +82,7 @@ def run_validate_stage(sim, n_rays: int):
     if ref is HitMethod.CPP_CLOSED_FORM and native is None:
         raise ValueError("validate: cpp-closed-form reference has no native "
                          "twin for this wall kind")
-    rng = stream_rng(cfg.seed, SceneSeed.VALIDATE)
+    rng = stream_rng(cfg.seed, "validate")
     source = Source(cap.source, rng)
     aim = sim._aim_capillary(source, None, rng)
     methods = tuple(m for m in cfg.validate_methods
