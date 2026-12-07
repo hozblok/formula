@@ -8,11 +8,11 @@ import math
 import numpy as np
 import pytest
 
-from formula.capsysred import Simulation
+from formula.capsysred.experimental.simulation import ExperimentalSimulation as Simulation
 from formula.capsysred.screen import ScreenGrid
-from formula.capsysred.stages.wave import estimator as W
-from formula.capsysred.stages.wave.providers import images as WI
-from formula.capsysred.stages.wave.providers import march as WM
+from formula.capsysred.experimental.wave import estimator as W
+from formula.capsysred.experimental.wave.providers import images as WI
+from formula.capsysred.experimental.wave.providers import march as WM
 
 LAM = 12.398419843320026e-10 / 8.048
 K = 2.0 * math.pi / LAM

@@ -10,9 +10,9 @@ import math
 import numpy as np
 import pytest
 
-from formula.capsysred import Simulation
-from formula.capsysred.stages.wave.providers.funnel import basis as WFB
-from formula.capsysred.stages.wave.providers.funnel import channel as WFC
+from formula.capsysred.experimental.simulation import ExperimentalSimulation as Simulation
+from formula.capsysred.experimental.wave.providers.funnel import basis as WFB
+from formula.capsysred.experimental.wave.providers.funnel import channel as WFC
 from formula.xray import OE2012_GLASS
 
 E_KEV = 8.0
@@ -178,7 +178,7 @@ def test_run_effective_radius_split_step(tmp_path):
 def test_agrees_with_the_march_funnel():
     """A conformal funnel at grazing angles below 0.2 theta_c (a = 0.5 um, L = 3 mm, D = 1.5 mm, G(L) = 2.5, centre
     0.6 um): the exit fields of the modes and of the split step (dx 5 nm) overlap to better than 0.999."""
-    from formula.capsysred.stages.wave.providers import march as WM
+    from formula.capsysred.experimental.wave.providers import march as WM
     L, D, a, c0, g = 3.0e-3, 1.5e-3, 0.5e-6, (0.6e-6, 0.0), (1.0 / 1.5e-3, -0.5 / 9.0e-6)
     raw = {"precision": 32, "energy_kev": E_KEV, "material": "glass_oe2012",
            "capillary": {"bores": [{"center": list(c0), "radius": a, "funnel": {"g": list(g)}}], "z0": 0.0, "z1": L,

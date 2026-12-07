@@ -11,13 +11,13 @@ from scipy import fft as sfft
 from scipy.integrate import quad
 from scipy.special import jn_zeros, jv, jvp, kv, kvp
 
-from formula.capsysred import Simulation
-from formula.capsysred.stages.wave import estimator as W
-from formula.capsysred.stages.wave import physics as WP
-from formula.capsysred.stages.wave.providers import images as WI
-from formula.capsysred.stages.wave.providers.fb import basis as FBB
-from formula.capsysred.stages.wave.providers.fb import channel as FBC
-from formula.capsysred.stages.wave.providers.fb import far_field as FBF
+from formula.capsysred.experimental.simulation import ExperimentalSimulation as Simulation
+from formula.capsysred.experimental.wave import estimator as W
+from formula.capsysred.experimental.wave import physics as WP
+from formula.capsysred.experimental.wave.providers import images as WI
+from formula.capsysred.experimental.wave.providers.fb import basis as FBB
+from formula.capsysred.experimental.wave.providers.fb import channel as FBC
+from formula.capsysred.experimental.wave.providers.fb import far_field as FBF
 from formula.xray import FUSED_SILICA
 
 E_KEV = 8.048

@@ -9,10 +9,10 @@ import os
 import numpy as np
 import pytest
 
-from formula.capsysred import Simulation
-from formula.capsysred.stages.wave.providers.fb import basis as FBB
-from formula.capsysred.stages.wave.providers.fb import channel as FBC
-from formula.capsysred.stages import wave_packet as WP
+from formula.capsysred.experimental.simulation import ExperimentalSimulation as Simulation
+from formula.capsysred.experimental.wave.providers.fb import basis as FBB
+from formula.capsysred.experimental.wave.providers.fb import channel as FBC
+from formula.capsysred.experimental import wave_packet as WP
 
 E_KEV = 8.0
 K = 2.0 * math.pi * E_KEV / 12.398419843320026e-10
@@ -70,7 +70,7 @@ def test_packet_preflight_contract():
     check(sq, "circular bore")
     sim = Simulation.from_dict(_scene(packet={"slices": [1.0e-3]}))
     WP.preflight_packet_inputs(sim, sim.cfg.validate_wave_estimator(), sim.cfg.validate_wave_packet())
-    assert 20 in Simulation.from_dict(_scene()).run.__globals__["KNOWN_STAGES"]
+    assert 20 in Simulation.KNOWN_STAGES
 
 
 # ---------------------------------------------------------------- physics oracles

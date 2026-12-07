@@ -86,9 +86,8 @@ EXT_MODULES = [
 ]
 
 CAPSYSRED_DEPS = ["PyYAML"]
-CAPSYSRED_NUMERIC_DEPS = CAPSYSRED_DEPS + ["numpy>=2", "scipy>=1.13"]
-# finufft: stage 18 of formula.capsysred.experimental, tested by the test workflows
-TEST_DEPS = ["pytest"] + CAPSYSRED_NUMERIC_DEPS + ["finufft>=2.5,<3"]
+# numpy, scipy and finufft: formula.capsysred.experimental, tested by the test workflows
+TEST_DEPS = ["pytest"] + CAPSYSRED_DEPS + ["numpy>=2", "scipy>=1.13", "finufft>=2.5,<3"]
 
 # formula.capsysred.experimental is built only with FORMULA_EXPERIMENTAL=1 (the test workflows)
 EXPERIMENTAL = [] if os.environ.get("FORMULA_EXPERIMENTAL") == "1" else [
@@ -135,8 +134,6 @@ setup(
     ext_modules=EXT_MODULES,
     extras_require={
         "capsysred": CAPSYSRED_DEPS,
-        # stages 16 and 20
-        "capsysred-numeric": CAPSYSRED_NUMERIC_DEPS,
         "test": TEST_DEPS,
         "dev": TEST_DEPS,
     },

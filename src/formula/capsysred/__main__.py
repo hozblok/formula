@@ -8,8 +8,7 @@ import sys
 from .simulation import Simulation
 
 
-STAGES_HELP = ("which stages to run, e.g. 1,14; "
-               "20: wave packet along one circular bore (return fidelity, carpets, far field)")
+STAGES_HELP = "which stages to run, e.g. 1,14"
 
 
 def _stages(text: str) -> list[int]:

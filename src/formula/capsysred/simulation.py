@@ -34,7 +34,7 @@ from .shared.physics_constants import FRESNEL_PROBE_THETA
 from .shared.units import (
     m_to_angstrom, m_to_um, rad_to_mrad)
 
-KNOWN_STAGES = (1, 9, 14, 16, 20)
+KNOWN_STAGES = (1, 9, 14)
 
 
 class Stage(NamedTuple):
@@ -47,32 +47,6 @@ class Stage(NamedTuple):
     needs: int | None = None            # the stage added with it
     preflight: Callable | None = None
     backend: Callable | None = None     # loads optional dependencies
-
-
-def _wave_backend():
-    """Load optional dependencies only for an explicitly selected Stage 16."""
-    try:
-        from .stages.wave import estimator as wave
-    except ModuleNotFoundError as exc:
-        if exc.name not in {"numpy", "scipy"}:
-            raise
-        raise ValueError(
-            f"Stage 16 requires NumPy and SciPy; missing dependency: {exc.name}"
-        ) from exc
-    return wave
-
-
-def _packet_backend():
-    """Load optional dependencies only for an explicitly selected Stage 20."""
-    try:
-        from .stages import wave_packet
-    except ModuleNotFoundError as exc:
-        if exc.name not in {"numpy", "scipy"}:
-            raise
-        raise ValueError(
-            f"Stage 20 requires NumPy and SciPy; missing dependency: {exc.name}"
-        ) from exc
-    return wave_packet
 
 
 class Simulation:
@@ -441,47 +415,6 @@ class Simulation:
         for extra_result in res14.get("extra_results", []):
             self._record_stage14_result(extra_result)
 
-    # ------------------------------------------------------------- stage 16
-
-    def _preflight16(self, out_dir):
-        backend = _wave_backend()
-        backend.preflight_wave_inputs(self, self.cfg.validate_wave_estimator())
-        backend.preflight_wave_output(out_dir)
-
-    def _stage16(self, out_dir, rays_src=None, stage14_paths=None):
-        """Wave estimator; the `wave_estimator` section is validated here only."""
-        wave = self.cfg.validate_wave_estimator()
-        rays_paths = None
-        if wave["source_mode"] == "recorded_origins":
-            # every replayed archive, like Stage 14: a joined reader exposes its parts
-            if stage14_paths:
-                rays_paths = list(stage14_paths)
-            elif rays_src is not None:
-                parts = getattr(rays_src, "parts", None)
-                rays_paths = [p.path for p in parts] if parts else [rays_src.path]
-            else:
-                local = self._local_recording(out_dir)
-                rays_paths = [local] if local else None
-        res = _wave_backend().run_wave_stage(
-            self, out_dir, wave, rays_paths=rays_paths, log=_log)
-        self.results["wave"] = res["results"]
-        self.files += res["files"]
-        self.report += res["report"]
-
-    def _preflight20(self, out_dir):
-        backend = _packet_backend()
-        backend.preflight_packet_inputs(self, self.cfg.validate_wave_estimator(), self.cfg.validate_wave_packet())
-        backend.preflight_packet_output(out_dir)
-
-    def _stage20(self, out_dir):
-        """Wave packet along one bore; `wave_estimator` (basis, spot) and `wave_packet` are validated here only."""
-        wave = self.cfg.validate_wave_estimator()
-        packet = self.cfg.validate_wave_packet()
-        res = _packet_backend().run_packet_stage(self, out_dir, wave, packet, log=_log)
-        self.results["packet"] = res["results"]
-        self.files += res["files"]
-        self.report += res["report"]
-
     def _capillary_engine_check(self, bundle) -> str:
         cap = self.cfg.capillary
         p = self.cfg.precision
@@ -519,12 +452,6 @@ class Simulation:
             14: Stage("Stage 14: exact disk-backed delete-one-mode jackknife",
                       lambda o, r, p: self._stage14(o, p), "capillary", late=True,
                       preflight=preflight_stage14_output),
-            16: Stage("Stage 16: wave estimator — positive source quadrature, joint W/I",
-                      self._stage16, "any", late=True, preflight=self._preflight16,
-                      backend=_wave_backend),
-            20: Stage("Stage 20: wave packet along the bore — return fidelity, carpets, far field",
-                      lambda o, r, p: self._stage20(o), "capillary", late=True,
-                      preflight=self._preflight20, backend=_packet_backend),
         }
 
     def _validate_stage_scenes(self, wanted: set[int]) -> None:

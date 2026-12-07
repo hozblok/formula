@@ -7,8 +7,8 @@ import pytest
 
 from formula.capsysred.experimental.beamlets import defect as D
 from formula.capsysred.experimental import bound_modal as B
-from formula.capsysred.stages.wave.providers.fb.basis import Disc
-from formula.capsysred.stages.wave.providers.fb.channel import FBChannel
+from formula.capsysred.experimental.wave.providers.fb.basis import Disc
+from formula.capsysred.experimental.wave.providers.fb.channel import FBChannel
 
 LAM = 12.398419843320026e-10 / 8.048
 K = 2.0 * math.pi / LAM

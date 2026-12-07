@@ -8,7 +8,6 @@ from pathlib import Path
 import numpy as np
 
 from ..screen import ScreenGrid
-from ..stages._map_common import normalized_coherence
 
 
 def _hash(path):
@@ -60,6 +59,15 @@ def matched_ray_field(points, phase, fresnel, grid):
     cross = field*field[grid["ref_index"]].conjugate()
     cross[grid["ref_index"]] -= self_i[grid["ref_index"]]
     return dict(I=intensity, W=cross, ray_count=count)
+
+
+def normalized_coherence(intensity, cross, reference):
+    mu = np.full(intensity.shape, np.nan+1j*np.nan)
+    ref_i = intensity[reference]
+    valid = np.isfinite(intensity) & np.isfinite(cross) & (intensity > 0)
+    if np.isfinite(ref_i) and ref_i > 0:
+        mu[valid] = cross[valid]/np.sqrt(intensity[valid]*ref_i)
+    return mu
 
 
 def _jackknife(rows_i, rows_w, reference):

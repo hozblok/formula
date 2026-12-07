@@ -5,7 +5,8 @@ Stage 2 (free space) pushes the ray stream through the jackknife estimator
 feeds the same rays to the full-W and Wigner estimators, stage 8 to the
 streaming sketch of W, stage 11 to the Gaussian beamlet estimator. Stage 17
 audits the archive phases or reconstructs the canonical coherence map, stage 18
-the contour coherence map.
+the contour coherence map. Stage 16 is the wave estimator, stage 20 the wave packet
+along one bore.
 """
 
 import json
@@ -31,6 +32,32 @@ from .beamlets.runner import run_beamlet_stage
 from .config import ExperimentalConfig
 from .jackknife import run_jack_stage
 from .sketch import run_sketch_stage
+
+
+def _wave_backend():
+    """Load optional dependencies only for an explicitly selected Stage 16."""
+    try:
+        from .wave import estimator as wave
+    except ModuleNotFoundError as exc:
+        if exc.name not in {"numpy", "scipy"}:
+            raise
+        raise ValueError(
+            f"Stage 16 requires NumPy and SciPy; missing dependency: {exc.name}"
+        ) from exc
+    return wave
+
+
+def _packet_backend():
+    """Load optional dependencies only for an explicitly selected Stage 20."""
+    try:
+        from . import wave_packet
+    except ModuleNotFoundError as exc:
+        if exc.name not in {"numpy", "scipy"}:
+            raise
+        raise ValueError(
+            f"Stage 20 requires NumPy and SciPy; missing dependency: {exc.name}"
+        ) from exc
+    return wave_packet
 
 
 def _b5_backend():
@@ -71,7 +98,7 @@ def _make_sampler():
 
 
 class ExperimentalSimulation(Simulation):
-    KNOWN_STAGES = tuple(sorted(Simulation.KNOWN_STAGES + (2, 3, 7, 8, 11, 17, 18)))
+    KNOWN_STAGES = tuple(sorted(Simulation.KNOWN_STAGES + (2, 3, 7, 8, 11, 16, 17, 18, 20)))
 
     @classmethod
     def from_yaml(cls, path) -> "ExperimentalSimulation":
@@ -94,12 +121,18 @@ class ExperimentalSimulation(Simulation):
                      lambda o, r, p: self._stage8(o), "any", rays=True),
             11: Stage("Stage 11: beamlet estimator — elliptic phase spots (Γ tensor, general astigmatism)",
                       lambda o, r, p: self._stage11(o), "any", rays=True),
+            16: Stage("Stage 16: wave estimator — positive source quadrature, joint W/I",
+                      self._stage16, "any", late=True, preflight=self._preflight16,
+                      backend=_wave_backend),
             17: Stage("Stage 17: experimental archive B5 reconstruction",
                       self._stage17, "capillary", late=True, preflight=self._preflight17,
                       backend=_b5_backend),
             18: Stage("Stage 18: experimental archive B9 contour reconstruction",
                       self._stage18, "capillary", late=True, preflight=self._preflight18,
                       backend=_b9_backend),
+            20: Stage("Stage 20: wave packet along the bore — return fidelity, carpets, far field",
+                      lambda o, r, p: self._stage20(o), "capillary", late=True,
+                      preflight=self._preflight20, backend=_packet_backend),
         }
 
     # ------------------------------------------------------------- stage 2+3
@@ -564,6 +597,47 @@ class ExperimentalSimulation(Simulation):
                 f"{pk['worker_max'] / 2 ** 30:.2f} GiB (self-reported)")
         report.append(f"- time: {res['seconds']:.1f} s")
         self.report += report
+
+    # ------------------------------------------------------------- stage 16
+
+    def _preflight16(self, out_dir):
+        backend = _wave_backend()
+        backend.preflight_wave_inputs(self, self.cfg.validate_wave_estimator())
+        backend.preflight_wave_output(out_dir)
+
+    def _stage16(self, out_dir, rays_src=None, stage14_paths=None):
+        """Wave estimator; the `wave_estimator` section is validated here only."""
+        wave = self.cfg.validate_wave_estimator()
+        rays_paths = None
+        if wave["source_mode"] == "recorded_origins":
+            # every replayed archive, like Stage 14: a joined reader exposes its parts
+            if stage14_paths:
+                rays_paths = list(stage14_paths)
+            elif rays_src is not None:
+                parts = getattr(rays_src, "parts", None)
+                rays_paths = [p.path for p in parts] if parts else [rays_src.path]
+            else:
+                local = self._local_recording(out_dir)
+                rays_paths = [local] if local else None
+        res = _wave_backend().run_wave_stage(
+            self, out_dir, wave, rays_paths=rays_paths, log=_log)
+        self.results["wave"] = res["results"]
+        self.files += res["files"]
+        self.report += res["report"]
+
+    def _preflight20(self, out_dir):
+        backend = _packet_backend()
+        backend.preflight_packet_inputs(self, self.cfg.validate_wave_estimator(), self.cfg.validate_wave_packet())
+        backend.preflight_packet_output(out_dir)
+
+    def _stage20(self, out_dir):
+        """Wave packet along one bore; `wave_estimator` (basis, spot) and `wave_packet` are validated here only."""
+        wave = self.cfg.validate_wave_estimator()
+        packet = self.cfg.validate_wave_packet()
+        res = _packet_backend().run_packet_stage(self, out_dir, wave, packet, log=_log)
+        self.results["packet"] = res["results"]
+        self.files += res["files"]
+        self.report += res["report"]
 
     # ------------------------------------------------------------- stage 17
 
