@@ -16,7 +16,7 @@ from .. import xray
 from . import render, schematic
 from .shared.common import log as _log
 from .stages.stage14 import preflight_stage14_output, run_stage14
-from .stages.validate import METHOD_LABELS, run_validate_stage
+from .stages.validate import METHOD_LABELS, QUANTITIES, digits, run_validate_stage
 from .config import Config, load
 from .shared.nums import lift, solver, vunit
 from .source import aim_disk_direction, slope_direction
@@ -262,8 +262,8 @@ class Simulation:
     # ------------------------------------------------------------- stage 9
 
     def _stage9(self, out_dir):
-        """Hit-method cross-validation on the capillary scene: the first wall
-        hit of each validate.methods entry against validate.reference."""
+        """Hit-method cross-validation on the capillary scene: the trace of each
+        validate.methods entry against the validate.reference one."""
         p = self.cfg.precision
         n_rays = self.cfg.validate_rays
         res = run_validate_stage(self, n_rays)
@@ -295,57 +295,48 @@ class Simulation:
         self.files.extend((rows_name, meta_name))
         _log(f"  → {rows_name}")
         _log(f"  → {meta_name}")
-        # match = same hit/pass call AND agreement to precision_target digits
-        # (default: p - 2 guard - wall conditioning, config._conditioning_loss)
+        # match = same fate and reflection count AND every QUANTITIES discrepancy
+        # within 1e-precision_target (default: p - 2 guard - wall conditioning,
+        # config._conditioning_loss)
         target, loss = self.cfg.precision_target, self.cfg.precision_target_loss
         origin = ((f"auto: {p} − 2 − {loss} wall" if loss else "auto: p − 2")
                   if self.cfg.precision_target_auto else "yaml")
-        tol_exp = -target
-        lo, hi = -(p + 8), max(tol_exp, 2 - p) + 5
-        exps = [lo + 0.5 * k for k in range(int(2 * (hi - lo)) + 1)]
-        series, agree = [], {}
-        for m, s in per.items():
-            denom = s["n"] + s["missing"] + s["extra"]
-            if not denom:
-                continue
-            agree[m] = 100.0 * sum(1 for r in s["rels"]
-                                   if r <= 10.0 ** tol_exp) / denom
-            series.append({
-                "xs": exps,
-                "ys": [100.0 * sum(1 for r in s["rels"] if r <= 10.0 ** e) / denom
-                       for e in exps],
-                "label": f"{METHOD_LABELS.get(m, m)}: {agree[m]:.2f}% @1e{tol_exp}"})
-        if series:
-            vlines = [(float(tol_exp), f"target = {target}")]
-            if tol_exp != 2 - p:
-                vlines.append((float(2 - p), f"p − 2 = {p - 2}"))
-            fig = render.line_chart(
-                series,
-                f"share of hits matching the reference ({st['reference']})",
-                "log₁₀ of the |Δt|/t tolerance", "matched, %",
-                f"{st['hits']:,} wall hits of {st['rays']:,} rays; "
-                f"precision_target = {target} ({origin}) ⇒ tol = 1e{tol_exp}; "
-                "hit/pass mismatches never match",
-                vlines=vlines, w=760)
-            self._save(out_dir, "09-hit-validation.svg", fig)
+        label = lambda m: METHOD_LABELS.get(m, m)
         self.report += [
             "## Stage 9 — hit-method cross-validation",
             f"- rays: {st['rays']:,}; wall hits {st['hits']:,}, passes {st['passes']:,}, "
             f"skipped {st['skipped']:,} (entrance web)",
-            f"- {METHOD_LABELS.get(st['reference'], st['reference'])} "
-            f"(reference): {st['ref_seconds']:.1f} s",
-            f"- match tolerance: |Δt|/t ≤ 1e{tol_exp} "
-            f"(precision_target = {target}, {origin})",
+            f"- {label(st['reference'])} (reference): {st['ref_seconds']:.1f} s",
+            f"- match: same fate and reflection count; {', '.join(QUANTITIES.values())} "
+            f"≤ 1e-{target} (precision_target = {target}, {origin})",
         ]
         if not res["native"]:
             self.report.append("- C++ twin: wall kind unsupported — engine method only")
+        checks = []
         for m, s in per.items():
-            matched = f"{agree[m]:.2f}%" if m in agree else "n/a"
+            worst = {q: digits(rel) for q, rel in s["max"].items()}
+            share = f"{100.0 * s['matched'] / s['n']:.2f}%" if s["n"] else "n/a"
+            checks.append({
+                "name": label(m),
+                "detail": " · ".join(f"{q} {v:.1f}" for q, v in worst.items())
+                          + f" · fate/count {s['fate']}/{s['count']}",
+                "big": share,
+                "value": (None if not s["n"] else 0.0 if s["fate"] or s["count"]
+                          else min(worst.values())),
+                "lo": 0.0, "hi": float(p + 8), "threshold": float(target),
+                "threshold_label": f"target {target}"})
             self.report.append(
-                f"- {METHOD_LABELS.get(m, m)}: matched {matched}; "
-                f"max |Δt|/t = {s['max_rel']:.1e}, rms = {s['rms']:.1e} "
-                f"on {s['n']:,} hits; missing/extra hits {s['missing']}/{s['extra']}; "
-                f"{s['seconds']:.1f} s")
+                f"- {label(m)}: matched {share}; fate/count mismatches "
+                f"{s['fate']}/{s['count']}; max "
+                + ", ".join(f"{name} = {s['max'][q]:.1e}" for q, name in QUANTITIES.items())
+                + f"; {s['seconds']:.1f} s")
+        self._save(out_dir, "09-hit-validation.svg", render.gauge_table(
+            checks, f"Stage 9 — hit methods traced against {label(st['reference'])}",
+            f"{st['hits'] + st['passes']:,} rays traced to the screen; matched: same fate and "
+            f"reflection count, each discrepancy ≤ 1e-{target} (precision_target = {target})",
+            "digits agreeing on the worst ray — "
+            + "; ".join(f"{q}: {name}" for q, name in QUANTITIES.items())
+            + " — the gauge: their least, 0 on a fate/count mismatch"))
         self.report.append(f"- time: {res['seconds']:.1f} s")
         return res
 

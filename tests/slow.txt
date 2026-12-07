@@ -53,6 +53,7 @@ experimental/test_capsysred.py::test_stage11_shared_path_matches_retired_sequent
 experimental/test_capsysred.py::test_stage11_w0t_auto
 experimental/test_capsysred.py::test_stage11_write_error_in_staging_publishes_nothing
 test_capsysred.py::test_stage9_hit_methods_agree_on_cylinder
+test_capsysred.py::test_stage9_traces_a_funnel_bundle_by_every_method
 test_capsysred.py::test_torus_whispering_and_engine
 experimental/test_capsysred.py::test_trace_command_records_all_scenes
 test_capsysred.py::test_trace_then_replay

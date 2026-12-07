@@ -101,6 +101,10 @@ def make_bundle(kind, p):
         bores = [{"kind": "torus", "center": (N("0"), N("0")),
                   "radius": N("6e-6"),
                   "bend": {"radius": N("0.5"), "toward": (N("1"), N("0"))}}]
+    elif kind == "funnel":
+        bores = [{"kind": "funnel", "center": (N("1e-5"), N("-5e-6")),
+                  "radius": N("6e-6"), "g": (N("10"), N("-100")),
+                  "f": (N("10"), N("-100"))}]
     else:  # three bores of mixed kinds, spaced along x
         bores = [
             {"kind": "cylinder", "center": (N("0"), N("0")),
@@ -408,7 +412,7 @@ def test_torus_graze_pair_parity():
 
 # ------------------------------------------------------------- walls
 
-@pytest.mark.parametrize("kind", ["cylinder", "revolution", "polygon", "torus"])
+@pytest.mark.parametrize("kind", ["cylinder", "revolution", "polygon", "torus", "funnel"])
 @pytest.mark.parametrize("p", PRECISIONS)
 def test_wall_hit_parity(kind, p):
     bundle = make_bundle(kind, p)
@@ -436,7 +440,7 @@ def test_wall_hit_none_paths(p):
                                    t_exit) is None
 
 
-@pytest.mark.parametrize("kind", ["cylinder", "revolution", "polygon", "torus"])
+@pytest.mark.parametrize("kind", ["cylinder", "revolution", "polygon", "torus", "funnel"])
 def test_wall_inside_parity(kind):
     p = 30
     bundle = make_bundle(kind, p)
@@ -779,7 +783,7 @@ def test_mirror_events_and_traces_parity(p):
 
 
 @pytest.mark.parametrize("kind", ["cylinder", "revolution", "polygon",
-                                  "torus", "mixed"])
+                                  "torus", "funnel", "mixed"])
 @pytest.mark.parametrize("p", PRECISIONS)
 def test_trace_ray_parity(kind, p):
     bundle = make_bundle(kind, p)

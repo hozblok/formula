@@ -852,7 +852,7 @@ def test_sturm_engine_matches_closed_form_hit():
 
 
 def test_stage9_hit_methods_agree_on_cylinder(tmp_path):
-    # every method must reproduce the python hit t and its pass/reflect calls
+    # every method must reproduce the python trace: fate, reflection count, first hit, path, end point
     raw = {**TINY, "validate": {
         "n_rays": 100, "methods": [HitMethod.CPP_CLOSED_FORM,
                                    HitMethod.SUBDIVISION, HitMethod.STURM]}}
@@ -883,10 +883,53 @@ def test_stage9_hit_methods_agree_on_cylinder(tmp_path):
     }
     res = sim.results["validate"]
     assert res["native"] and res["stats"]["hits"] > 0
+    traced = [row for row in rows if row["fate"] != "skipped"]
+    assert len(traced) == res["stats"]["hits"] + res["stats"]["passes"]
     for name, s in res["per"].items():
-        assert s["n"] == res["stats"]["hits"], name
-        assert s["missing"] == 0 and s["extra"] == 0, name
-        assert s["max_rel"] < 1e-20, name
+        assert s["n"] == len(traced), name
+        assert s["fate"] == 0 and s["count"] == 0, name
+        assert max(s["max"].values()) < 1e-20, name
+        assert all(row[name]["fate"] == row["fate"] for row in traced), name
+    assert "09-hit-validation.svg" in result["files"]
+
+
+def test_stage9_traces_a_funnel_bundle_by_every_method(tmp_path):
+    # two funnel bores, all six methods: each trace against the C++ one
+    methods = [m for m in HitMethod if m is not HitMethod.CPP_CLOSED_FORM]
+    sim = Simulation.from_dict({
+        "capillary": {
+            "source": CAPILLARY_SOURCE,
+            "bores": [{"center": [c, 0.0], "radius": 6.0e-6, "funnel": {"g": [10.0, -100.0]}}
+                      for c in (0.0, 1.5e-5)],
+            "screen": {"nx": 9, "ny": 9},
+        },
+        "validate": {"n_rays": 12, "reference": "cpp-closed-form", "methods": methods},
+    })
+    sim.run(str(tmp_path), stages=[9])
+    res = sim.results["validate"]
+    assert list(res["per"]) == methods and res["stats"]["hits"] > 0
+    assert any(row.get("reflections", 0) > 1 for row in res["rows"])
+    python = res["per"][HitMethod.PYTHON_CLOSED_FORM]
+    assert python["matched"] == python["n"] == res["stats"]["hits"] + res["stats"]["passes"]
+    for name, s in res["per"].items():
+        assert s["fate"] == 0 and s["count"] == 0, name
+        assert max(s["max"].values()) < 1e-20, name
+
+
+def test_stage9_counts_a_refused_ray_as_a_fate_mismatch(monkeypatch):
+    from formula import UnresolvedRootError
+    from formula.capsysred.stages import validate
+
+    def refuse(*args):
+        raise UnresolvedRootError("refused")
+
+    monkeypatch.setattr(validate, "_engine_t", refuse)
+    sim = Simulation.from_dict({**TINY, "validate": {
+        "n_rays": 3, "methods": ["cpp-closed-form", "sturm"]}})
+    res = validate.run_validate_stage(sim, 3)
+    sturm, cpp = res["per"][HitMethod.STURM], res["per"][HitMethod.CPP_CLOSED_FORM]
+    assert sturm["n"] == sturm["fate"] == cpp["matched"] > 0 and sturm["matched"] == 0
+    assert all(row["sturm"]["fate"] == "unresolved" for row in res["rows"] if row["fate"] != "skipped")
 
 
 def test_stage9_rejects_when_no_comparison_method_is_runnable():
