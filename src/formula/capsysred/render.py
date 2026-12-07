@@ -534,17 +534,18 @@ def gauge_table(checks, title, header="", footer="", w=770):
     """Check rows: name + detail line, big value, gauge with a threshold.
 
     checks: [{name, detail, big, value, lo, hi, threshold, threshold_label}];
-    value None = unavailable (no marker, warn tone)."""
-    top, row_h, bottom = 96, 92, 34
+    value None = unavailable (no marker, warn tone). An empty title takes no room."""
+    up = 0 if title else 22
+    top, row_h, bottom = 96 - up, 92, 34
     h = top + row_h * len(checks) + bottom
     x_check, x_big, x_gauge, gauge_w = 14, 400, 545, 205
-    e = [_text(x_check, 24, title, 15, "start", "#111", 'font-weight="bold"')]
+    e = [_text(x_check, 24, title, 15, "start", "#111", 'font-weight="bold"')] if title else []
     if header:
-        e.append(_text(x_check, 46, header, 11, "start", "#666"))
+        e.append(_text(x_check, 46 - up, header, 11, "start", "#666"))
     for x, label in ((x_check, "check"), (x_big, "value"),
                      (x_gauge, "gauge · threshold")):
-        e.append(_text(x, 72, label, 11, "start", "#666", 'font-weight="bold"'))
-    e.append(_line(0, 80, w, 80, "#bbb", 0.8))
+        e.append(_text(x, 72 - up, label, 11, "start", "#666", 'font-weight="bold"'))
+    e.append(_line(0, 80 - up, w, 80 - up, "#bbb", 0.8))
     for i, c in enumerate(checks):
         y = top + row_h * i + row_h / 2
         value = c["value"]

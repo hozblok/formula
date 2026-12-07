@@ -332,12 +332,7 @@ class Simulation:
                 + ", ".join(f"{name} = {s['max'][q]:.1e}" for q, name in QUANTITIES.items())
                 + f"; {s['seconds']:.1f} s")
         self._save(out_dir, "09-hit-validation.svg", render.gauge_table(
-            checks, f"Stage 9 — hit methods traced against {label(st['reference'])}",
-            f"{st['hits'] + st['passes']:,} rays traced to the screen; matched: same fate and "
-            f"reflection count, each discrepancy ≤ 1e-{target} (precision_target = {target})",
-            "digits agreeing on the worst ray — "
-            + "; ".join(f"{q}: {name}" for q, name in QUANTITIES.items())
-            + " — the gauge: their least, 0 on a fate/count mismatch"))
+            checks, "", f"{st['hits'] + st['passes']:,} rays"))
         self.report.append(f"- time: {res['seconds']:.1f} s")
         return res
 
