@@ -20,7 +20,7 @@ from tests.test_capsysred import (CAPILLARY_SOURCE, FREE_SOURCE, TINY, _cap_sim,
 def test_full_pipeline_files_and_point_source_coherence(tmp_path):
     sim = Simulation.from_dict(TINY)
     _record(sim, str(tmp_path))
-    result = sim.run(str(tmp_path), stages=[1, 2, 3, 14])
+    result = sim.run(str(tmp_path), stages=["schematic", 2, 3, 14])
     for name in result["files"]:
         assert (tmp_path / name).stat().st_size > 0
     # point source -> fully coherent: mu ~ 1 on well-lit pixels
@@ -144,7 +144,7 @@ def test_partial_recording_serves_only_its_scenes(tmp_path):
     # needing capillary run; free and budget mismatches fail per scene
     _record(TINY, tmp_path, scenes=("capillary",))
     sim = Simulation.from_dict(TINY)
-    sim.run(str(tmp_path), stages=[1, 14])
+    sim.run(str(tmp_path), stages=["schematic", 14])
     assert "stage14:capillary" in sim.results
     with pytest.raises(ValueError, match="scene 'free' is not in"):
         Simulation.from_dict(TINY).run(str(tmp_path), stages=[2])
@@ -174,15 +174,15 @@ def test_trace_command_records_all_scenes(tmp_path):
 
 def test_universal_replay_partial_recording_and_guards(tmp_path):
     # a capillary-only recording replays stage 14 for a config with both
-    # scenes; stage 9 and absent scenes are refused
+    # scenes; trace_validate and absent scenes are refused
     _record({k: v for k, v in TINY.items() if k != "free"}, tmp_path)   # capillary only
     path = str(tmp_path / "rays-modes")
     sim = Simulation.from_dict(TINY)
     sim.replay(path, str(tmp_path / "rep"), stages=[14])
     assert "stage14:capillary" in sim.results
-    with pytest.raises(ValueError, match="stage 9"):
+    with pytest.raises(ValueError, match="trace_validate"):
         Simulation.from_dict(TINY).replay(path, str(tmp_path / "r9"),
-                                          stages=[9])
+                                          stages=["trace_validate"])
     with pytest.raises(ValueError, match="scene 'free'"):
         Simulation.from_dict(TINY).replay(path, str(tmp_path / "r2"),
                                           stages=[2])

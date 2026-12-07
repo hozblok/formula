@@ -3,7 +3,7 @@
 trace_v3 records rays; the stages consume the recording:
 
     python3 -m formula.capsysred.trace_v3 config.yaml --archive out/rays-modes
-    python3 -m formula.capsysred config.yaml -o out/ --stages 1,14
+    python3 -m formula.capsysred config.yaml -o out/ --stages schematic,14
 """
 
 from .config import Config, load

@@ -98,7 +98,7 @@ def _make_sampler():
 
 
 class ExperimentalSimulation(Simulation):
-    KNOWN_STAGES = tuple(sorted(Simulation.KNOWN_STAGES + (2, 3, 7, 8, 11, 16, 17, 18, 20)))
+    KNOWN_STAGES = ("schematic", 2, 3, 7, 8, "trace_validate", 11, 14, 16, 17, 18, 20)
 
     @classmethod
     def from_yaml(cls, path) -> "ExperimentalSimulation":
@@ -108,8 +108,8 @@ class ExperimentalSimulation(Simulation):
     def from_dict(cls, raw: dict) -> "ExperimentalSimulation":
         return cls(load(raw, ExperimentalConfig))
 
-    def _stages(self) -> dict[int, Stage]:
-        return {
+    def _stages(self) -> dict:
+        table = {
             **super()._stages(),
             2: Stage("Stage 2: |μ| without optics (jackknife estimator, same tracer)",
                      lambda o, r, p: self._stage2(o), "free", rays=True),
@@ -134,6 +134,7 @@ class ExperimentalSimulation(Simulation):
                       lambda o, r, p: self._stage20(o), "capillary", late=True,
                       preflight=self._preflight20, backend=_packet_backend),
         }
+        return {n: table[n] for n in self.KNOWN_STAGES}
 
     # ------------------------------------------------------------- stage 2+3
 

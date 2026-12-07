@@ -720,7 +720,7 @@ def test_scene_sections_control_raw_geometry_and_budgets(raw, scenes):
         assert geometry[scene]["source"] == cfg.raw[scene]["source"]
 
 
-@pytest.mark.parametrize("stage", [9, 14])
+@pytest.mark.parametrize("stage", ["trace_validate", 14])
 def test_capillary_stage_preflight_rejects_missing_capillary_scene(
         tmp_path, stage):
     sim = Simulation.from_dict({"free": {"source": FREE_SOURCE}})
@@ -730,7 +730,7 @@ def test_capillary_stage_preflight_rejects_missing_capillary_scene(
     assert not out.exists()
 
 
-@pytest.mark.parametrize("stage", [1])
+@pytest.mark.parametrize("stage", ["schematic"])
 def test_scene_stage_preflight_rejects_empty_config(tmp_path, stage):
     sim = Simulation.from_dict({})
     out = tmp_path / "out"
@@ -749,7 +749,7 @@ def test_trace_preflight_rejects_empty_config(tmp_path):
     assert not trace_out.exists()
 
 
-@pytest.mark.parametrize("stage", [4, 5, 6, 10, 12])
+@pytest.mark.parametrize("stage", [1, 4, 5, 6, 9, 10, 12])
 def test_removed_stages_are_rejected_by_api_and_cli(tmp_path, stage):
     from formula.capsysred.__main__ import main
 
@@ -859,7 +859,7 @@ def test_stage9_hit_methods_agree_on_cylinder(tmp_path):
     yaml_file = tmp_path / "stage9.yaml"
     yaml_file.write_text(json.dumps(raw), encoding="utf-8")
     sim = Simulation.from_yaml(yaml_file)
-    result = sim.run(str(tmp_path), stages=[9])
+    result = sim.run(str(tmp_path), stages=["trace_validate"])
     assert "hit-validation/hit-validation.jsonl" in result["files"]
     assert "hit-validation/meta.json" in result["files"]
     with open(tmp_path / "hit-validation" / "hit-validation.jsonl") as fh:
@@ -905,7 +905,7 @@ def test_stage9_traces_a_funnel_bundle_by_every_method(tmp_path):
         },
         "validate": {"n_rays": 12, "reference": "cpp-closed-form", "methods": methods},
     })
-    sim.run(str(tmp_path), stages=[9])
+    sim.run(str(tmp_path), stages=["trace_validate"])
     res = sim.results["validate"]
     assert list(res["per"]) == methods and res["stats"]["hits"] > 0
     assert any(row.get("reflections", 0) > 1 for row in res["rows"])
@@ -974,7 +974,7 @@ def test_stage9_rejects_when_no_comparison_method_is_runnable():
 
 
 def test_stage9_mixed_bundle_disables_closed_forms_globally():
-    # Stage 9 compares one common method set across the whole bundle: one
+    # trace_validate compares one common method set across the whole bundle: one
     # implicit wall therefore disables both closed-form methods everywhere.
     from formula.capsysred.stages.validate import run_validate_stage
 
@@ -1154,7 +1154,7 @@ def test_rays_file_survives_added_screens(tmp_path):
 def test_stage1_one_scheme_shows_extra_screens(tmp_path):
     cap = dict(TINY["capillary"], screens=[{"z": 0.08}])
     result = Simulation.from_dict({**TINY, "capillary": cap}).run(
-        str(tmp_path), stages=[1])
+        str(tmp_path), stages=["schematic"])
     schemes = sorted(f for f in result["files"] if "scheme" in f)
     assert schemes == ["01-scheme.svg", "01a-scheme-traced.svg"]
     assert "screen 1" in (tmp_path / "01a-scheme-traced.svg").read_text()

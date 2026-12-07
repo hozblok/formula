@@ -7,7 +7,7 @@ scales — both get a scale bar and every length is dimensioned. Multi-bore /
 faceted / bent optics also get a transverse (x–y) inset; a single in-plane
 bent bore gets a bore-relative (unrolled) panel.
 
-Used by stage 1 (01a-scheme-traced.svg).
+Used by the stage schematic (01a-scheme-traced.svg).
 """
 
 import math

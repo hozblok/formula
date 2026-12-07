@@ -42,7 +42,7 @@ def ray_record(tr, screen, mode: int, ray: int, fate: str) -> RayRecord:
 _EPS_T = 1e-12
 
 # On-wall root filter: discard hits below this multiple of eps, the t~0 root
-# sitting on the reflection origin. Shared by ImplicitWall.hit and stage 9.
+# sitting on the reflection origin. Shared by ImplicitWall.hit and trace_validate.
 _ONWALL_TOL = 1.5
 
 # Bore-membership nudge along the ray (m): far below any bounce spacing, far

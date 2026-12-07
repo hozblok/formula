@@ -1,4 +1,4 @@
-"""CLI: python3 -m formula.capsysred config.yaml -o out/ --stages 1,14
+"""CLI: python3 -m formula.capsysred config.yaml -o out/ --stages schematic,14
 [--replay ARCHIVE...]. Stages only read rays: out/rays-modes or the --replay
 archives; recordings come from python -m formula.capsysred.trace_v3."""
 
@@ -8,14 +8,15 @@ import sys
 from .simulation import Simulation
 
 
-STAGES_HELP = "which stages to run, e.g. 1,14"
+STAGES_HELP = "which stages to run, e.g. schematic,14"
 
 
-def _stages(text: str) -> list[int]:
-    try:
-        return sorted({int(s) for s in text.replace(" ", "").split(",")})
-    except ValueError:
-        raise argparse.ArgumentTypeError(f"comma-separated stage numbers, got {text!r}")
+def _stages(text: str) -> list:
+    """Stage keys of a comma-separated list: a number is an int, a name a str."""
+    keys = [int(s) if s.isdigit() else s for s in text.replace(" ", "").split(",")]
+    if "" in keys:
+        raise argparse.ArgumentTypeError(f"comma-separated stage keys, got {text!r}")
+    return keys
 
 
 def main(argv=None, sim_class=Simulation, prog="python3 -m formula.capsysred",

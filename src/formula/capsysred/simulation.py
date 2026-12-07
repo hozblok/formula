@@ -34,7 +34,7 @@ from .shared.physics_constants import FRESNEL_PROBE_THETA
 from .shared.units import (
     m_to_angstrom, m_to_um, rad_to_mrad)
 
-KNOWN_STAGES = (1, 9, 14)
+KNOWN_STAGES = ("schematic", "trace_validate", 14)
 
 
 class Stage(NamedTuple):
@@ -44,7 +44,7 @@ class Stage(NamedTuple):
     scene: str | None = None            # free, capillary or any: the scene it requires
     rays: bool = False                  # reads the rays stream
     late: bool = False                  # after the rays stream closes; replay opens no RaysReader
-    needs: int | None = None            # the stage added with it
+    needs: int | str | None = None      # the stage added with it
     preflight: Callable | None = None
     backend: Callable | None = None     # loads optional dependencies
 
@@ -206,9 +206,9 @@ class Simulation:
             return aim_disk_direction(rng, origin, cx, cy, a, z0f)
         return aim
 
-    # ------------------------------------------------------------- stage 1
+    # ------------------------------------------------------------- schematic
 
-    def _stage1(self, out_dir):
+    def _schematic(self, out_dir):
         cfg = self.cfg
         cap = cfg.capillary
         if cap is None:
@@ -259,9 +259,9 @@ class Simulation:
         G = schematic.build_geometry(cfg, "capillary")
         self._save(out_dir, "01a-scheme-traced.svg", schematic.compose(G))
 
-    # ------------------------------------------------------------- stage 9
+    # ------------------------------------------------------------- trace_validate
 
-    def _stage9(self, out_dir):
+    def _trace_validate(self, out_dir):
         """Hit-method cross-validation on the capillary scene: the trace of each
         validate.methods entry against the validate.reference one."""
         p = self.cfg.precision
@@ -303,7 +303,7 @@ class Simulation:
                   if self.cfg.precision_target_auto else "yaml")
         label = lambda m: METHOD_LABELS.get(m, m)
         self.report += [
-            "## Stage 9 — hit-method cross-validation",
+            "## trace_validate — hit-method cross-validation",
             f"- rays: {st['rays']:,} of the capillary lattice, the first {st['per_mode']} of "
             f"each mode from mode 0 on; wall hits {st['hits']:,}, passes {st['passes']:,}, "
             f"skipped {st['skipped']:,} (entrance web)",
@@ -427,38 +427,39 @@ class Simulation:
         return (f"RaySurface engine check (capillary wall, {wall.kind}): "
                 f"|Δt|/t = {rel:.1e}")
 
-    def _stages(self) -> dict[int, Stage]:
-        """Stage number -> Stage; run() calls them in ascending order."""
+    def _stages(self) -> dict:
+        """Stage key (a name or a number) -> Stage; run() calls them in this order."""
         cfg = self.cfg
         return {
-            1: Stage("Stage 1: simulation layout", lambda o, r, p: self._stage1(o)),
-            9: Stage("Stage 9: hit-method cross-validation — "
-                     f"{', '.join(cfg.validate_methods)} vs "
-                     f"{cfg.validate_reference} reference",
-                     lambda o, r, p: self._stage9(o), "capillary"),
+            "schematic": Stage("schematic: simulation layout",
+                               lambda o, r, p: self._schematic(o)),
+            "trace_validate": Stage("trace_validate: hit-method cross-validation — "
+                                    f"{', '.join(cfg.validate_methods)} vs "
+                                    f"{cfg.validate_reference} reference",
+                                    lambda o, r, p: self._trace_validate(o), "capillary"),
             14: Stage("Stage 14: exact disk-backed delete-one-mode jackknife",
                       lambda o, r, p: self._stage14(o, p), "capillary", late=True,
                       preflight=preflight_stage14_output),
         }
 
-    def _validate_stage_scenes(self, wanted: set[int]) -> None:
+    def _validate_stage_scenes(self, wanted: set) -> None:
         """Fail before creating output when a requested scene is absent."""
-        if 1 in wanted and (self.cfg.free_source is None
-                            and self.cfg.capillary is None):
-            raise ValueError("stage 1 requires a free or capillary scene")
+        if "schematic" in wanted and (self.cfg.free_source is None
+                                      and self.cfg.capillary is None):
+            raise ValueError("schematic requires a free or capillary scene")
         scene = {n: stage.scene for n, stage in self._stages().items() if n in wanted}
-        free_stages = sorted(n for n, sc in scene.items() if sc == "free")
+        free_stages = [n for n, sc in scene.items() if sc == "free"]
         if free_stages and self.cfg.free_source is None:
             raise ValueError(
                 f"stages {free_stages} require a configured free.source"
             )
-        capillary_stages = sorted(n for n, sc in scene.items() if sc == "capillary")
+        capillary_stages = [n for n, sc in scene.items() if sc == "capillary"]
         if capillary_stages and self.cfg.capillary is None:
             raise ValueError(
                 f"stages {capillary_stages} require a configured "
                 "capillary.source"
             )
-        mixed_stages = sorted(n for n, sc in scene.items() if sc == "any")
+        mixed_stages = [n for n, sc in scene.items() if sc == "any"]
         if (mixed_stages and self.cfg.free_source is None
                 and self.cfg.capillary is None):
             raise ValueError(
@@ -503,20 +504,21 @@ class Simulation:
         if not wanted:
             raise ValueError("stages must not be empty")
         table = self._stages()
-        unknown = sorted(wanted - table.keys())
+        unknown = sorted(wanted - table.keys(), key=str)
         if unknown:
-            raise ValueError(f"unknown stages: {unknown}; available {sorted(table)}")
+            raise ValueError(f"unknown stages: {unknown}; available {list(table)}")
         wanted |= {table[n].needs for n in wanted if table[n].needs is not None}
         self._validate_stage_scenes(wanted)
-        if (rays_src is not None or stage14_paths is not None) and 9 in wanted:
-            raise ValueError("stage 9 validates the tracers themselves and "
+        if (rays_src is not None or stage14_paths is not None) and "trace_validate" in wanted:
+            raise ValueError("trace_validate compares live tracers and "
                              "cannot run from a rays file")
-        for n in sorted(wanted):
+        order = [n for n in table if n in wanted]
+        for n in order:
             if table[n].preflight is not None:
                 table[n].preflight(out_dir)
         os.makedirs(out_dir, exist_ok=True)
         t0 = time.time()
-        _log(f"CAPSYSred: stages {sorted(wanted)}, output to {out_dir}"
+        _log(f"CAPSYSred: stages {order}, output to {out_dir}"
              + (f", rays from {rays_src.path}" if rays_src is not None else
                 f", rays from {' + '.join(stage14_paths)}"
                 if stage14_paths is not None else ""))
@@ -567,13 +569,13 @@ class Simulation:
                 if 14 in wanted:
                     stage14_paths = [local]
         try:
-            for n in sorted(n for n in wanted if not table[n].late):
+            for n in (n for n in order if not table[n].late):
                 _log(table[n].log)
                 table[n].run(out_dir, rays_src, stage14_paths)
         finally:
             if self.rays is not None:
                 self.rays.close()
-        for n in sorted(n for n in wanted if table[n].late):
+        for n in (n for n in order if table[n].late):
             _log(table[n].log)
             table[n].run(out_dir, rays_src, stage14_paths)
         report_name = format.report_name(out_dir, "report")
@@ -593,8 +595,8 @@ class Simulation:
         """Run stages from recorded rays archives (v3 directories) — no
         tracing at all.
 
-        Every stage but 9 replays (stage 9 validates live tracers and is
-        refused).
+        Every stage but trace_validate replays (it compares live tracers
+        and is refused).
         The spectrum and the material may differ from the recording — rays
         are energy-free; the trace geometry, seed and budgets must match it,
         while screens may differ: arrivals re-project from the recorded plane.
@@ -603,8 +605,8 @@ class Simulation:
                  else list(records_path))
         wanted = set(stages)
         table = self._stages()
-        for n in sorted(wanted & table.keys()):
-            if table[n].backend is not None:
+        for n in table:
+            if n in wanted and table[n].backend is not None:
                 table[n].backend()
         if all(n in table and table[n].late for n in wanted):
             # No RaysReader: the

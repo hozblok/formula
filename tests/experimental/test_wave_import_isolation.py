@@ -20,11 +20,11 @@ def test_selected_wave_fails_before_reading_or_creating_output(tmp_path, missing
         simulation.run_stage14 = unexpected
         simulation.RaysReader = unexpected
         simulation.MultiRaysReader = unexpected
-        simulation.Simulation._stage1 = unexpected
+        simulation.Simulation._schematic = unexpected
         # Fail on a missing backend dependency, before geometry validation too.
         # The cylinder is intentionally unsupported by Stage 16.
         for method, stages in [('run', [16]), ('run', [14, 16]),
-                               ('replay', [16]), ('replay', [1, 14, 16])]:
+                               ('replay', [16]), ('replay', ['schematic', 14, 16])]:
             sim = Simulation.from_dict(copy.deepcopy(raw))
             output = Path(method + '-' + '-'.join(map(str, stages)))
             try:

@@ -1,4 +1,4 @@
-"""Stage 9: cross-validation of the ray-hit methods on rays of the capillary lattice.
+"""trace_validate: cross-validation of the ray-hit methods on rays of the capillary lattice.
 
 The rays are the first ones of each mode that trace_v3 records. Every method traces
 each ray from the source to the screen: the Python and C++ closed forms by their
@@ -162,7 +162,7 @@ def run_validate_stage(sim, n_rays: int):
     stats = {"rays": n_rays, "per_mode": per_mode, "skipped": 0, "hits": 0, "passes": 0,
              "reference": str(ref), "ref_seconds": 0.0}
     rows = []
-    progress = Progress("9 hit validation", n_rays)
+    progress = Progress("trace_validate", n_rays)
     t_start = time.time()
     for i in range(n_rays):
         mode, ray = divmod(i, per_mode)

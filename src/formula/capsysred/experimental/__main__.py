@@ -6,7 +6,7 @@ import sys
 from ..__main__ import main
 from .simulation import ExperimentalSimulation
 
-STAGES_HELP = ("which stages to run, e.g. 1,2,3 (3 requires 2, which is added automatically); "
+STAGES_HELP = ("which stages to run, e.g. schematic,2,3 (3 requires 2, which is added automatically); "
                "16: wave estimator; "
                "17: experimental archive phase checks or canonical coherence map; "
                "18: experimental archive contour coherence map; "

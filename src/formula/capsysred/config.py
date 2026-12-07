@@ -37,7 +37,7 @@ CAPILLARY_DEFAULTS = {
 
 DEFAULTS = {
     "precision": 32,
-    # certified digits: the stage-9 match tolerance is 1e-precision_target;
+    # certified digits: the trace_validate match tolerance is 1e-precision_target;
     # None -> precision - 2 guard - torus conditioning loss (_conditioning_loss)
     "precision_target": None,
     "seed": 12345,
@@ -64,9 +64,9 @@ DEFAULTS = {
     # the estimators read floats anyway (bit-identical); the file cannot
     # feed the experimental stage 11.
     "trace": {"max_bounces": 200, "amplitude_min": 1.0e-6, "lean_rays": False},
-    # stage 1: rays traced onto the to-scale schematic (01a-scheme-traced.svg)
+    # schematic: rays traced onto the to-scale schematic (01a-scheme-traced.svg)
     "schematic": {"n_rays": 10},
-    # stage 9: n_rays lattice rays of the capillary scene, the first ones of
+    # trace_validate: n_rays lattice rays of the capillary scene, the first ones of
     # each mode, for the hit-method cross-validation
     "validate": {
         "n_rays": 10000,
@@ -235,7 +235,7 @@ def _conditioning_loss(bores, theta_c: float, z_span: float = 0.0) -> int:
     1/theta.
     Funnel: 2*log10(S/r0) + 2 with S = max(|c|*g, r0*f) over the z-span —
     the quartic mixes the dilated-axis scale against the r0-scale wall
-    (measured ~2 digits at S/r0 ~ 19: exp/out/37-quick stage 9).
+    (measured ~2 digits at S/r0 ~ 19 by trace_validate).
     """
     def poly_max(a, b):
         vals = [1.0, abs(1.0 + a * z_span + b * z_span * z_span)]
@@ -261,7 +261,7 @@ def _conditioning_loss(bores, theta_c: float, z_span: float = 0.0) -> int:
 
 
 def _precision_target(raw, p: int, bores, theta_c: float, z_span: float = 0.0):
-    """Certified digits for the hit cross-checks (stage-9 tolerance 1e-target).
+    """Certified digits for the hit cross-checks (trace_validate tolerance 1e-target).
 
     Explicit yaml value, or the default max(4, ceiling) with
     ceiling = p - 2 guard - _conditioning_loss(bores). A target above the
@@ -277,7 +277,7 @@ def _precision_target(raw, p: int, bores, theta_c: float, z_span: float = 0.0):
         warnings.warn(
             f"precision_target {target} exceeds the certifiable ceiling "
             f"{ceiling} (precision {p} - 2 guard - {loss} wall conditioning): "
-            "stage-9 matches will undershoot; raise precision or lower the "
+            "trace_validate matches will undershoot; raise precision or lower the "
             "target")
     return target, raw is None, loss
 
