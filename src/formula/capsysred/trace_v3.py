@@ -87,6 +87,15 @@ def _worker_scene(scene: str):
     return _W[scene]
 
 
+def lattice_mode(seed, scene, mode, r0, src, screen, aim_factory):
+    """Origin and aim of one mode, its stream advanced to ray r0."""
+    rng = rays.stream_rng(seed, scene, mode)
+    origin = Source(src, rng).mode_origin()
+    for _ in range(SCENES[scene]["draws"] * r0):
+        rng.random()
+    return origin, aim_factory(None, screen, rng)
+
+
 def _trace_section(archive, scene, mode, r0, r1, origin_str, lean, level):
     sim = _W["sim"]
     src, screen, optic, aim_factory, tracer = _worker_scene(scene)
@@ -102,18 +111,13 @@ def _trace_section(archive, scene, mode, r0, r1, origin_str, lean, level):
     tmp = final + ".tmp"
     if os.path.lexists(tmp):
         os.remove(tmp)
-    rng = rays.stream_rng(cfg.seed, scene, mode)
-    origin = Source(src, rng).mode_origin()
+    origin, aim = lattice_mode(cfg.seed, scene, mode, r0, src, screen, aim_factory)
     if origin_str is None:
         origin_str = [rays.archive_text(c) for c in origin]
     elif [rays.archive_text(c) for c in origin] != list(origin_str):
         raise ValueError(f"{scene} mode {mode}: lattice origin differs from the header")
     extra = {"rng": {"scheme": rays.RNG_SCHEME, "seed": cfg.seed, "aim_draws": draws},
              "provenance": provenance(tracer)}
-    draw = rng.random
-    for _ in range(draws * r0):
-        draw()
-    aim = aim_factory(None, screen, rng)
     writer = rays_v3.SectionWriter(archive, scene, mode, r0, r1, origin_str, extra, level)
     ray = r0
     try:

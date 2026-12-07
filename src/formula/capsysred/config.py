@@ -66,8 +66,8 @@ DEFAULTS = {
     "trace": {"max_bounces": 200, "amplitude_min": 1.0e-6, "lean_rays": False},
     # stage 1: rays traced onto the to-scale schematic (01a-scheme-traced.svg)
     "schematic": {"n_rays": 10},
-    # stage 9: rays for the hit-method cross-validation
-    # (python / C++ / implicit subdivision)
+    # stage 9: n_rays lattice rays of the capillary scene, the first ones of
+    # each mode, for the hit-method cross-validation
     "validate": {
         "n_rays": 10000,
         "reference": "python-closed-form",

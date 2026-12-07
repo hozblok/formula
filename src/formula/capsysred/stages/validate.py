@@ -1,7 +1,7 @@
-"""Stage 9: cross-validation of the ray-hit methods on one random ray set.
+"""Stage 9: cross-validation of the ray-hit methods on rays of the capillary lattice.
 
-Rays are emitted exactly as in the capillary stage. Every method traces each
-ray from the source to the screen: the Python and C++ closed forms by their
+The rays are the first ones of each mode that trace_v3 records. Every method traces
+each ray from the source to the screen: the Python and C++ closed forms by their
 tracers, a RaySurface backend by its own roots and normals on the wall
 equations. Each trace is compared against the reference one: fate, reflection
 count, first reflection, optical path, end point.
@@ -16,10 +16,9 @@ from ...intersect import RaySurface
 from ..native import compile_optic, trace_ray_native
 from ..shared.nums import lift, vadd, vscale
 from ..shared.progress import Progress
-from ..rays import archive_text, stream_rng
-from ..source import Source
+from ..rays import archive_text
 from ..trace import TraceResult, trace_ray
-from ..trace_v3 import _scene_parts
+from ..trace_v3 import _scene_parts, lattice_mode
 from ..shared.types import _EPS_T, _ONWALL_TOL, _TCAP_TOL, HitMethod
 from ..shared.units import m_to_um
 
@@ -124,11 +123,16 @@ def _validate_runnable_methods(methods: tuple[HitMethod, ...]) -> None:
 
 
 def run_validate_stage(sim, n_rays: int):
-    """Emit n_rays into the capillary scene; trace each by every validate.methods
+    """Take n_rays of the capillary lattice; trace each by every validate.methods
     entry and compare the trace against the validate.reference one."""
     cfg = sim.cfg
     p = cfg.precision
     src, screen, bundle, aim_factory = _scene_parts(sim, "capillary")
+    n_modes, budget = src.budget()
+    per_mode = -(-n_rays // n_modes)        # rays 0..per_mode-1 of the first modes
+    if per_mode > budget:
+        raise ValueError(f"validate: n_rays = {n_rays} takes {per_mode} rays of a mode, "
+                         f"the capillary source records {budget}")
     native = compile_optic(bundle)
     scale = lift(m_to_um(1), p)
     engines = {id(w): w.rs if w.kind == "implicit"
@@ -144,9 +148,6 @@ def run_validate_stage(sim, n_rays: int):
     if ref is HitMethod.CPP_CLOSED_FORM and native is None:
         raise ValueError("validate: cpp-closed-form reference has no native "
                          "twin for this wall kind")
-    rng = stream_rng(cfg.seed, "validate")
-    source = Source(src, rng)
-    aim = aim_factory(None, screen, rng)
     methods = tuple(m for m in cfg.validate_methods
                     if (m is not HitMethod.CPP_CLOSED_FORM
                         or native is not None)
@@ -158,19 +159,21 @@ def run_validate_stage(sim, n_rays: int):
     # fate, count: rays whose fate / reflection count differs from the reference
     per = {m: {"n": 0, "matched": 0, "fate": 0, "count": 0, "seconds": 0.0,
                "max": {q: 0.0 for q in QUANTITIES}} for m in methods}
-    stats = {"rays": n_rays, "skipped": 0, "hits": 0, "passes": 0,
+    stats = {"rays": n_rays, "per_mode": per_mode, "skipped": 0, "hits": 0, "passes": 0,
              "reference": str(ref), "ref_seconds": 0.0}
     rows = []
     progress = Progress("9 hit validation", n_rays)
     t_start = time.time()
     for i in range(n_rays):
-        O = source.mode_origin()
+        mode, ray = divmod(i, per_mode)
+        if ray == 0:
+            O, aim = lattice_mode(cfg.seed, "capillary", mode, 0, src, screen, aim_factory)
         d = aim(O)
         entry = vadd(O, vscale(d, (bundle.z0 - O[2]) / d[2]))
         wall = bundle._locate(entry, d)
         if wall is None:
             stats["skipped"] += 1   # entrance web
-            rows.append({"ray": i, "fate": "skipped",
+            rows.append({"mode": mode, "ray": ray, "fate": "skipped",
                          "reference_method": str(ref)})
             progress.step()
             continue
@@ -178,7 +181,7 @@ def run_validate_stage(sim, n_rays: int):
         tr_ref = trace[ref](O, d, screen.z, cfg.max_bounces)
         stats["ref_seconds"] += time.time() - t0
         stats["hits" if tr_ref.reflections else "passes"] += 1
-        row = {"ray": i, "fate": tr_ref.fate, "reference_method": str(ref),
+        row = {"mode": mode, "ray": ray, "fate": tr_ref.fate, "reference_method": str(ref),
                "kind": wall.kind, "reflections": len(tr_ref.reflections),
                "opl": archive_text(tr_ref.opl),
                "point": [archive_text(c) for c in tr_ref.point]}

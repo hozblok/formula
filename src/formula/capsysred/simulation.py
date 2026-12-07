@@ -304,7 +304,8 @@ class Simulation:
         label = lambda m: METHOD_LABELS.get(m, m)
         self.report += [
             "## Stage 9 — hit-method cross-validation",
-            f"- rays: {st['rays']:,}; wall hits {st['hits']:,}, passes {st['passes']:,}, "
+            f"- rays: {st['rays']:,} of the capillary lattice, the first {st['per_mode']} of "
+            f"each mode from mode 0 on; wall hits {st['hits']:,}, passes {st['passes']:,}, "
             f"skipped {st['skipped']:,} (entrance web)",
             f"- {label(st['reference'])} (reference): {st['ref_seconds']:.1f} s",
             f"- match: same fate and reflection count; {', '.join(QUANTITIES.values())} "

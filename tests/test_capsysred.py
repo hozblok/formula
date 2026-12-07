@@ -932,6 +932,28 @@ def test_stage9_counts_a_refused_ray_as_a_fate_mismatch(monkeypatch):
     assert all(row["sturm"]["fate"] == "unresolved" for row in res["rows"] if row["fate"] != "skipped")
 
 
+def test_stage9_retraces_the_rays_of_the_archive(tmp_path):
+    # the stage takes the first lattice rays of each mode: the C++ reference repeats the recorded paths
+    from formula.capsysred import rays_v3
+    from formula.capsysred.stages.validate import run_validate_stage
+
+    raw = {**TINY, "validate": {"n_rays": 9, "reference": "cpp-closed-form",
+                                "methods": ["python-closed-form"]}}
+    _record(raw, tmp_path)
+    archive = str(tmp_path / "rays-modes")
+    recorded = {(row["mode"], row["ray"]): row for row in map(
+        json.loads, rays_v3.scene_lines(archive, rays_v3.load_index(archive), "capillary"))}
+    rows = run_validate_stage(Simulation.from_dict(raw), 9)["rows"]
+    assert [(row["mode"], row["ray"]) for row in rows] == [(m, r) for m in range(3) for r in range(3)]
+    traced = [row for row in rows if row["fate"] != "skipped"]
+    assert traced
+    for row in traced:
+        twin = recorded[row["mode"], row["ray"]]
+        assert (row["fate"], row["opl"]) == (twin["fate"], twin["opl"])
+    with pytest.raises(ValueError, match="takes 41 rays of a mode"):
+        run_validate_stage(Simulation.from_dict(raw), 121)
+
+
 def test_stage9_rejects_when_no_comparison_method_is_runnable():
     from formula.capsysred.stages.validate import run_validate_stage
 
