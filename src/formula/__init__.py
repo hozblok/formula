@@ -36,4 +36,12 @@ __all__ = [
     "Reflection",
     "UnresolvedRootError",
     "ZeroFunctionError",
+    "FUSED_SILICA",
+    "SILICON",
+    "GlassMaterial",
+    "ReflectionEvent",
+    "reflect_amplitude",
+    "reflect_ray",
+    "reflectivity",
+    "wavelength_angstrom",
 ]

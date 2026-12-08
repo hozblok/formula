@@ -77,7 +77,7 @@ def _b9_backend():
     """Load optional dependencies only for an explicitly selected Stage 18."""
     try:
         from .ray_mesh import runner as stage18
-        import finufft                     # the NUFFT paths import it mid-run
+        import finufft                     # the NUFFT paths import it mid-run  # noqa: F401
     except ModuleNotFoundError as exc:
         if exc.name not in {"numpy", "scipy", "finufft"}:
             raise

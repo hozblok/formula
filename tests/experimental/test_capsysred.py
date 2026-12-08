@@ -350,8 +350,7 @@ def _merid_lens(phi, rp, s, k_m, r):
 
 def test_gamma_free_drift_reduces_to_scalar_q():
     # no bounces: Q = (q0+L)*I, no coupling, amplitude = q0/q (w0/w, Gouy)
-    import cmath
-    from formula.capsysred.experimental.beamlets.gamma import det2, propagate
+    from formula.capsysred.experimental.beamlets.gamma import propagate
     k = 2.0 * math.pi / 1.55e-10
     zr = 0.5 * (5e-7) ** 2 * k
     L = 0.14
@@ -365,7 +364,6 @@ def test_gamma_free_drift_reduces_to_scalar_q():
 def test_gamma_meridional_reduces_to_two_scalar_q():
     # phi in {0, pi} bounces keep Gamma diagonal: each axis is its own
     # scalar-q chain
-    import cmath
     from formula.capsysred.experimental.beamlets.gamma import propagate
     k = 2.0 * math.pi / 1.55e-10
     zr = 0.5 * (5e-7) ** 2 * k
@@ -403,7 +401,6 @@ def test_gamma_normal_incidence_isotropic():
     k = 2.0 * math.pi / 1.55e-10
     zr = 0.5 * (5e-7) ** 2 * k
     inv_f = 2.0 / 0.01
-    import cmath
     outs = [propagate(zr, [0.01, 0.02], [_lens(phi, inv_f, inv_f)])[0]
             for phi in (0.0, 0.7, 2.0)]
     for q in outs[1:]:
@@ -595,7 +592,6 @@ def test_beamlet_fan_reconstructs_diffraction_limited_focus():
     # the raison d'etre of beamlets: a converging fan
     # is FINITE at the caustic and its coherent sum narrows to the
     # diffraction limit FWHM = 0.886*lam*f/(2a), where rays give infinity
-    import cmath
     from formula.capsysred.shared.types import RayRecord
     lines = spectral_lines({"mode": "monochromatic"}, NumberContext(32)("8.0"))
     k = float(lines[0].k)
@@ -652,7 +648,6 @@ def test_gamma_amp_through_focus_matches_scalar_ratios():
     # sub-stepped principal square roots must telescope to the exact
     # per-segment ratios q_start/q_end (branch-safe: q stays in the upper
     # half-plane), Gouy pi-jump included
-    import cmath
     from formula.capsysred.experimental.beamlets.gamma import propagate
     k = 2.0 * math.pi / 1.55e-10
     zr = 0.5 * (2.0e-7) ** 2 * k
@@ -906,7 +901,6 @@ def test_universal_replay_new_spectrum(tmp_path):
 def test_gamma_anisotropic_launch():
     # isotropic triple == scalar for any psi; an elliptic launch drifts as
     # two independent scalar axes; psi = pi/2 swaps the axes
-    import cmath
     from formula.capsysred.experimental.beamlets.gamma import propagate
     k = 2.0 * math.pi / 1.55e-10
     zrt, zrs = 0.5 * (3.0e-6) ** 2 * k, 0.5 * (5.0e-7) ** 2 * k
@@ -1236,7 +1230,6 @@ def test_beamlet_line_weights_are_wavelength_free():
 def test_gamma_aniso_amp_squared_is_per_axis_product():
     # psi = 0 keeps the axes independent even through an astigmatic bounce:
     # amp^2 must equal the product of the two scalar per-axis chains
-    import cmath
     from formula.capsysred.experimental.beamlets.gamma import propagate
     k = 2.0 * math.pi / 1.55e-10
     zrt, zrs = 0.5 * (2.0e-6) ** 2 * k, 0.5 * (3.0e-7) ** 2 * k
@@ -1283,7 +1276,6 @@ def test_stage11_aniso_auto_shrinks_free_spot_and_reports_sigma(tmp_path):
 def _dense_amp_reference(zr, segs, lenses, n=100000):
     """Brute-force branch tracking: n sub-steps per drift, principal sqrt
     per step — the exact continuous branch up to float rounding."""
-    import cmath
     from formula.capsysred.experimental.beamlets.gamma import det2, reflect
     zrt, zrs, psi = zr
     c, sn = math.cos(psi), math.sin(psi)
@@ -2051,7 +2043,6 @@ def test_stage11_shared_path_matches_retired_sequential_path(tmp_path, monkeypat
     # rounding bounds: totals differ from the old left fold by at most
     # the M*L*eps rounding budget; rows are identical, so sigma and flags
     # agree wherever no LOO mask sits on its threshold (none expected here)
-    from formula.capsysred.surfaces import CapillaryBundle
     cfg = _band(TINY) if variant == "band" else dict(TINY)
     out = tmp_path / "run"
     sim = _run_stage11(cfg, out, 2, monkeypatch)
@@ -2093,7 +2084,6 @@ def test_stage11_shared_path_matches_retired_sequential_path(tmp_path, monkeypat
 def test_stage11_corrupt_or_truncated_section_fails_clean(tmp_path, monkeypatch):
     # a damaged late section surfaces as a clear error from the reading
     # worker; nothing is published, tmp and staging are gone (handles closed)
-    import gzip
     from formula.capsysred import rays_v3
     for jobs, damage in ((1, "truncate"), (2, "corrupt")):
         out = tmp_path / f"{damage}-{jobs}"

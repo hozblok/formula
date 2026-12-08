@@ -213,7 +213,6 @@ def test_cell_order_resolves_the_chirp_of_a_spread_window():
     (16 nodes gave a relative error of 40 at one effective width)."""
     from formula.capsysred.experimental.method_safe.field import (
         cell_order,
-        gaussian_cell_average,
         spread_window,
     )
     k, width, L, cell = 4e10, 1e-8, 0.1, 1e-6

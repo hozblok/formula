@@ -3,13 +3,12 @@ modes, coefficient dump, entrance-spot focus and the images hard wall."""
 
 import json
 import math
-import os
 
 import numpy as np
 import pytest
 from scipy import fft as sfft
 from scipy.integrate import quad
-from scipy.special import jn_zeros, jv, jvp, kv, kvp
+from scipy.special import jv, jvp, kv, kvp
 
 from formula.capsysred.experimental.simulation import ExperimentalSimulation as Simulation
 from formula.capsysred.experimental.wave import estimator as W

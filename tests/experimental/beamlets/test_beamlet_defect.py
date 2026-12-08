@@ -1,7 +1,6 @@
 """Stage 11 defect indicator: beam chain and evaluation against the stage's own beam
 algebra, the entrance-kernel defect, the image cancellation on a flat wall, and the
 exit tails of a straight ray."""
-import cmath
 import json
 import math
 
@@ -190,7 +189,6 @@ def test_uniform_mask_formula():
 
 
 def test_mask_rows_of_a_stage11_map(tmp_path):
-    import json
     from formula.capsysred.experimental.simulation import ExperimentalSimulation as Simulation
     raw = {"precision": 32, "energy_kev": 8.048, "seed": 1,
            "capillary": {"bores": [{"center": [0.0, 0.0], "radius": 5e-6}], "z0": 0.0, "z1": 0.2,
@@ -290,7 +288,6 @@ def test_certified_mask_transfer(tmp_path):
     # the per-mode bound reaches the cells: beyond the exit through the Fresnel kernel
     # (uniform in the cell), on the exit plane through the cell concentration; the heuristic
     # mask stays beside it
-    import json
     from formula.capsysred.experimental.simulation import ExperimentalSimulation as Simulation
     raw = {"precision": 32, "energy_kev": 8.048, "seed": 1,
            "capillary": {"bores": [{"center": [0.0, 0.0], "radius": 5e-6}], "z0": 0.0, "z1": 0.2,

@@ -7,7 +7,7 @@ import numpy as np
 from ...formula import NumberContext
 from ..config import _bore
 from .apertures import (
-    bore_inside, entrance_bore_ids, is_polygon, polygon_apothems, polygon_faces,
+    entrance_bore_ids, is_polygon, polygon_apothems, polygon_faces,
 )
 from ._ray_jets import _GRAZING_SIN_MIN
 from ..shared.types import (
