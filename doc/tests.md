@@ -12,19 +12,20 @@ python -m venv .venv
 source .venv/bin/activate            # Windows: .venv\Scripts\activate
 
 python -m pip install -U pip setuptools wheel
-FORMULA_EXPERIMENTAL=1 python -m pip install .[test]   # PowerShell: $env:FORMULA_EXPERIMENTAL = "1"
+FORMULA_EXPERIMENTAL=1 python -m pip install .[dev]   # PowerShell: $env:FORMULA_EXPERIMENTAL = "1"
 
 python -m pytest -q
 ```
 
 Without `FORMULA_EXPERIMENTAL=1` the package `formula.capsysred.experimental`,
-which the release leaves out, is not installed and pytest skips `tests/experimental`.
+which the release leaves out, is not installed and pytest skips `tests/experimental`;
+`.[test]` is then enough: `dev` adds scipy and finufft, which only that package imports.
 
 For active development, prefer an editable install so changes to the
 Python wrapper take effect without reinstalling:
 
 ```bash
-FORMULA_EXPERIMENTAL=1 python -m pip install -e .[test]
+FORMULA_EXPERIMENTAL=1 python -m pip install -e .[dev]
 ```
 
 ### Run a subset of tests
@@ -112,7 +113,7 @@ The GitHub Actions test workflows
 ([test-mac.yml](../.github/workflows/test-mac.yml),
 [test-ubu.yml](../.github/workflows/test-ubu.yml),
 [test-win.yml](../.github/workflows/test-win.yml)) run
-`pip install .[test]` (non-editable) and then `python -m pytest -q`.
+`pip install .[dev]` (non-editable) and then `python -m pytest -q`.
 The publish workflow's wheel tests use `cibuildwheel`, which installs
 the built wheel into a fresh venv and runs `pytest {project}/tests` —
 see [pyproject.toml](../pyproject.toml) `[tool.cibuildwheel]`.
