@@ -18,16 +18,15 @@ from .shared.common import log as _log
 from .stages.stage14 import preflight_stage14_output, run_stage14
 from .stages.validate import METHOD_LABELS, QUANTITIES, digits, run_validate_stage
 from .config import Config, load
-from .shared.nums import lift, solver, vunit
+from .shared.nums import solver
 from .source import aim_disk_direction, slope_direction
 from .spectrum import spectral_lines, wavelength_m
-from .surfaces import engine_hit_t, entrance_disk
+from .surfaces import entrance_disk
 from .symbolic import LineAmplitudes, ampl_template
 from .fresnel import FresnelAmplitude
 from . import rays_v3
 from .rays import (RNG_SCHEME, MultiRaysReader, RaysReader, geometry_core,
                    geometry_metadata, metadata_equal)
-from .shared.types import HitMethod
 from .shared import format
 from .shared.format import mm, um
 from .shared.physics_constants import FRESNEL_PROBE_THETA
@@ -401,31 +400,6 @@ class Simulation:
         ]
         for extra_result in res14.get("extra_results", []):
             self._record_stage14_result(extra_result)
-
-    def _capillary_engine_check(self, bundle) -> str:
-        cap = self.cfg.capillary
-        p = self.cfg.precision
-        wall = bundle.walls[0]
-        if wall.expr_um is None:
-            return ("RaySurface engine check (capillary): generic `surface` bore — "
-                    "hits come from the engine itself")
-        bore = cap.bores[0]
-        origin = (bore["center"][0], bore["center"][1], cap.z0)
-        slope = 0.8 * wall.aim[2] / max((float(cap.z1) - float(cap.z0)) / 8.0, 1e-9)
-        px, py = wall.probe_xy
-        d = vunit((lift(slope * px, p), lift(slope * py, p), lift(1.0, p)))
-        event = bundle.next_event(origin, d)
-        if event[0] != "reflect":
-            return "RaySurface engine check (capillary): probe ray did not reach the wall"
-        t_fast = event[1]
-        t_engine = engine_hit_t(wall.expr_um, origin, d,
-                                1.2 * (float(cap.z1) - float(cap.z0)),
-                                method=HitMethod.SUBDIVISION)
-        if t_engine is None:
-            return "RaySurface engine check (capillary): no root found"
-        rel = abs(float(t_fast - t_engine)) / float(t_fast)
-        return (f"RaySurface engine check (capillary wall, {wall.kind}): "
-                f"|Δt|/t = {rel:.1e}")
 
     def _stages(self) -> dict:
         """Stage key (a name or a number) -> Stage; run() calls them in this order."""
