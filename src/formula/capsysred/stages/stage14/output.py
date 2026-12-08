@@ -511,6 +511,9 @@ def _finalize_screen(sim, target: ScreenTarget, output_dir: str,
                             else None),
                 n_mu_loo_valid=(int(n_valid[pixel]) if allow_mu and mu_defined[pixel]
                                 else None),
+                mu_err_unmasked=(float(mu_err[pixel])
+                                 if has_w and not is_ref and mu_defined[pixel]
+                                 and mu_err_defined[pixel] else None),
             )
             if allow_mu and not mu_defined[pixel]:
                 raise ValueError(
@@ -605,7 +608,7 @@ def _finalize_screen(sim, target: ScreenTarget, output_dir: str,
     screen_seconds = time.time() - screen_started
     result_meta = {
         "stage_id": STAGE_ID, "screen": target.label,
-        "schema": 1, "capsysred_version": __version__,
+        "schema": 3, "capsysred_version": __version__,
         "yaml_file": sim.cfg.yaml_file,
         "analysis_signature": target.signature,
         "input_cache_ids": [part.analysis_id for part in parts],
