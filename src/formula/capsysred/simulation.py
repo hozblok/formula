@@ -135,6 +135,14 @@ class Simulation:
             if lit else f"{unclassified:,}")
         stats = result["stats"]
         perf = result["result_meta"]["performance"]
+        if "fanout" in result:      # the main screen: the totals of the run
+            io = (f"physical fan-out rays read {perf['ray_archive_bytes_read']:,} B; "
+                  f"cache written {result['fanout']['physical_cache_bytes_written']:,} B")
+        else:
+            io = (f"target miss inputs "
+                  f"{perf['target_cache_miss_ray_archive_bytes']:,} B; shared fan-out "
+                  f"read {perf['fanout_physical_ray_archive_bytes_read']:,} B; "
+                  f"target cache written {perf['cache_bytes_written']:,} B")
         remediation = ", ".join(
             f"{name}={value:,}"
             for name, value in result["remediation_counts"].items())
@@ -160,11 +168,7 @@ class Simulation:
             f"reflected rays={stats['reflected_rays']:,}, "
             f"reflections={stats['reflections']:,}",
             f"- thresholds: {self.cfg.stage14_flag_thresholds}",
-            f"- I/O: target miss inputs "
-            f"{perf['target_cache_miss_ray_archive_bytes']:,} B; shared fan-out "
-            f"read {perf['fanout_physical_ray_archive_bytes_read']:,} B; "
-            f"target cache written {perf['cache_bytes_written']:,} B; "
-            f"mode rows read {perf['mode_rows_bytes_read']:,} B",
+            f"- I/O: {io}; mode rows read {perf['mode_rows_bytes_read']:,} B",
             f"- time: {result['seconds']:.1f} s "
             f"(payload passes {perf['pass1_seconds']:.3f} + "
             f"{perf['pass2_seconds']:.3f} s); estimated peak RSS "
@@ -340,66 +344,8 @@ class Simulation:
     def _stage14(self, out_dir, stage14_paths):
         """Exact disk-backed jackknife of the capillary scene; its report lines."""
         res14 = run_stage14(self, out_dir, stage14_paths, log=_log)
-        self.results["stage14:capillary"] = res14
-        for name in res14["files"]:
-            self.files.append(name)
-            _log(f"  → {name}")
-        counts = res14["flag_counts"]
-        lit = sum(row["n_rays"] > 0 for row in res14["rows"])
-        flag_names = ("trusted", "noisy-mu", "over-mu", "noisy-Ic",
-                      "null-Ic", "negative-Ic", "solo-rays-only",
-                      "no-ref-realizations", "no-rays")
-        flag_line = ", ".join(
-            f"{name}={counts.get(name, 0):,}"
-            + (f" ({100.0 * counts.get(name, 0) / lit:.2f}% lit)"
-               if lit and name != "no-rays" else "")
-            for name in flag_names)
-        unclassified = counts.get(None, 0)
-        unclassified_lit = sum(
-            row["n_rays"] > 0 and row["flag"] is None
-            for row in res14["rows"]
-        )
-        unclassified_note = (f"{unclassified:,} "
-                             f"({100.0 * unclassified_lit / lit:.2f}% lit)"
-                             if lit else f"{unclassified:,}")
-        stats14 = res14["stats"]
-        perf14 = res14["result_meta"]["performance"]
-        remediation = ", ".join(
-            f"{name}={value:,}"
-            for name, value in res14["remediation_counts"].items())
-        w_census = ", ".join(
-            f"{name}={value:,}"
-            for name, value in res14["w_signal_census"].items())
-        self.report += [
-            "## Stage 14 — exact disk-backed jackknife [capillary]",
-            f"- {res14['n_modes']} modes × {res14['n_rays']} rays; "
-            f"cache hits {res14['cache_hits']} of {len(res14['cache_parts'])}",
-            f"- reference status: {res14['ref_status']}; warnings: "
-            f"{', '.join(res14['ref_warnings']) or 'none'}",
-            f"- reference diagnostics: {res14['ref_diagnostics']}",
-            f"- flags: {flag_line}; unclassified={unclassified_note}",
-            f"- over-mu with incomplete LOO: "
-            f"{res14['over_mu_partial_loo']:,}; negative-Ic self-test: "
-            f"{counts.get('negative-Ic', 0):,}",
-            f"- remediation groups: {remediation}",
-            f"- W significance channel: {w_census}",
-            f"- stream: emitted={stats14['emitted']:,}, "
-            f"screen={stats14['screen']:,}, off-window={stats14['off_window']:,}, "
-            f"absorbed={stats14['absorbed']:,}, lost={stats14['lost']:,}, "
-            f"reflected rays={stats14['reflected_rays']:,}, "
-            f"reflections={stats14['reflections']:,}",
-            f"- thresholds: {self.cfg.stage14_flag_thresholds}",
-            f"- I/O: physical fan-out rays read "
-            f"{perf14['ray_archive_bytes_read']:,} B; cache written "
-            f"{res14['fanout']['physical_cache_bytes_written']:,} B; "
-            f"mode rows read {perf14['mode_rows_bytes_read']:,} B",
-            f"- time: {res14['seconds']:.1f} s "
-            f"(payload passes {perf14['pass1_seconds']:.3f} + "
-            f"{perf14['pass2_seconds']:.3f} s); estimated peak RSS "
-            f"{perf14['estimated_peak_rss_bytes'] / (1024 ** 3):.2f} GiB",
-        ]
-        for extra_result in res14.get("extra_results", []):
-            self._record_stage14_result(extra_result)
+        for result in (res14, *res14.get("extra_results", [])):
+            self._record_stage14_result(result)
 
     def _stages(self) -> dict:
         """Stage key (a name or a number) -> Stage; run() calls them in this order."""
