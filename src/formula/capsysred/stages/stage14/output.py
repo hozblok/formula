@@ -81,14 +81,11 @@ def _publish_directory(partial: str, final: str, names: list[str]) -> None:
         raise ValueError(
             f"{final}: publication conflict; remove it manually"
         ) from exc
-    try:
-        for name in names:
-            os.rename(os.path.join(partial, name), os.path.join(final, name))
-        os.rmdir(partial)
-    except BaseException:
-        # Keep both paths as loud, fail-closed evidence.  The final directory
-        # has no valid metadata until the last move succeeds.
-        raise
+    # No cleanup on a failure: both paths stay as loud, fail-closed evidence; the
+    # final directory has no valid metadata until the last move succeeds.
+    for name in names:
+        os.rename(os.path.join(partial, name), os.path.join(final, name))
+    os.rmdir(partial)
 
 
 def _publish_result_tree(partial: str, final: str,
@@ -374,9 +371,8 @@ def _stage14_figures(save: Callable[[str, dict], None], rows: list[dict],
 
 
 def _ref_passport(save: Callable[[str, dict], None], rows: list[dict],
-                  ref: int, ref_status: str, ref_warnings: list[str],
-                  diagnostics: dict, thresholds: FlagThresholds, n_modes: int,
-                  screen_label: str) -> None:
+                  ref: int, ref_status: str, diagnostics: dict,
+                  thresholds: FlagThresholds, n_modes: int) -> None:
     """14e: the reference pixel's own numbers against the registered and
     guide thresholds; only recorded mu-jack/meta fields."""
     row = rows[ref]
@@ -606,8 +602,7 @@ def _finalize_screen(sim: Simulation, target: ScreenTarget, output_dir: str,
     maps = _stage14_figures(
         save, rows, aggregate, result_final, grid, ref,
         flag_counts, n_modes, target.label)
-    _ref_passport(save, rows, ref, ref_status, ref_warnings, ref_diagnostics,
-                  thresholds, n_modes, target.label)
+    _ref_passport(save, rows, ref, ref_status, ref_diagnostics, thresholds, n_modes)
     expected = {name for name in RESULT_PAYLOAD_NAMES if name.endswith(".svg")}
     if written != expected:
         raise ValueError(
