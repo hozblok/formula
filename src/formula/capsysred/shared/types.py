@@ -42,7 +42,7 @@ def ray_record(tr, screen, mode: int, ray: int, fate: str) -> RayRecord:
 _EPS_T = 1e-12
 
 # On-wall root filter: discard hits below this multiple of eps, the t~0 root
-# sitting on the reflection origin. Shared by ImplicitWall.hit and stage 9.
+# sitting on the reflection origin. Shared by ImplicitWall.hit and trace_validate.
 _ONWALL_TOL = 1.5
 
 # Bore-membership nudge along the ray (m): far below any bounce spacing, far
@@ -88,12 +88,6 @@ _RAY_POSITION_TOL_M = 1e-9
 # are distinct; keep this constant independently adjustable.
 _RAY_DIRECTION_TOL = 1e-9
 
-# Minimum permitted abs(u dot N) for unit ray direction u and wall normal N
-# (dimensionless): the sine of the grazing angle measured from the wall.
-# Hit-time derivatives divide by u dot N; values at or below this threshold
-# mark a grazing trajectory as numerically unreliable.
-_GRAZING_SIN_MIN = 1e-9
-
 # Maximum relative Lagrangian defect (dimensionless), tested with strict <:
 # ||Q.T P - P.T Q||_F / max(||Q||_F ||P||_F, _FLOAT64_SCALE_FLOOR).
 # The 1e-9 threshold checks numerical consistency of position/direction
@@ -105,10 +99,3 @@ _LAGRANGIAN_DEFECT_TOL = 1e-9
 # The existing 1e-300 value is retained to preserve behavior at vanishing scales;
 # it is a numerical guard, separate from geometry acceptance tolerances.
 _FLOAT64_SCALE_FLOOR = 1e-300
-
-# Relative slack for assigning points to entrance apertures (dimensionless).
-# Circular radii are multiplied by 1 + tol; polygon face residuals may be
-# at most tol * max(apothems). Keep the existing transport value of 1e-8.
-# A bore is assigned only when exactly one aperture contains the point;
-# overlaps, including tolerance-band overlaps, remain unassigned.
-_APERTURE_REL_TOL = 1e-8

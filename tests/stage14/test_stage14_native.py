@@ -5,6 +5,8 @@ from __future__ import annotations
 import hashlib
 import math
 from pathlib import Path
+import random
+import statistics
 import struct
 
 import pytest
@@ -143,6 +145,7 @@ def _oracle_finalize(oracle, ref: int):
     n_modes = len(rows_w)
     n_pixels = len(total_ic)
     factor = (n_modes - 1) / n_modes
+    sum_factor = n_modes / (n_modes - 1)
     ic_err = []
     w_err = []
     mu_raw = []
@@ -154,10 +157,10 @@ def _oracle_finalize(oracle, ref: int):
         ic_mean = total_ic[pixel] / n_modes
         w_mean = total_w[pixel] / n_modes
         ic_err.append(math.sqrt(
-            factor * sum((row[pixel] - ic_mean) ** 2 for row in rows_ic)
+            sum_factor * sum((row[pixel] - ic_mean) ** 2 for row in rows_ic)
         ))
         w_err.append(math.sqrt(
-            factor * sum(abs(row[pixel] - w_mean) ** 2 for row in rows_w)
+            sum_factor * sum(abs(row[pixel] - w_mean) ** 2 for row in rows_w)
         ))
         if total_ic[pixel] > 0 and total_ic[ref] > 0:
             mu_raw.append(abs(total_w[pixel]) /
@@ -343,7 +346,7 @@ def test_native_finalize_uses_centered_ic_and_complex_w_moments(tmp_path):
         _pack_doubles(total_ic),
         [hashlib.sha256(path.read_bytes()).hexdigest()],
     )
-    factor = (n_modes - 1) / n_modes
+    factor = n_modes / (n_modes - 1)
     expected_ic = [
         math.sqrt(factor * sum(
             (row[p] - total_ic[p] / n_modes) ** 2 for row in rows_ic
@@ -364,6 +367,37 @@ def test_native_finalize_uses_centered_ic_and_complex_w_moments(tmp_path):
         sum(row[0] ** 2 for row in rows_ic) - total_ic[0] ** 2 / n_modes
     )
     assert unstable != pytest.approx(expected_ic[0] ** 2)
+
+
+@native_stage14
+@pytest.mark.parametrize("n_modes", [2, 5, 10])
+def test_ic_and_w_errors_are_standard_errors_of_the_mode_sums(tmp_path, n_modes):
+    # Each pixel is one replica of n_modes independent unit-normal mode rows:
+    # the squared error averages to the variance of the sum.
+    n_pixels = 4000
+    rng = random.Random(14)
+    rows = [[[rng.gauss(0.0, 1.0) for _ in range(3)] for _ in range(n_pixels)]
+            for _ in range(n_modes)]
+    path = tmp_path / "sums.f64"
+    path.write_bytes(_pack_doubles(v for row in rows for cell in row for v in cell))
+    totals = [[math.fsum(row[p][k] for row in rows) for p in range(n_pixels)]
+              for k in range(3)]
+    final = stage14_finalize(
+        [str(path)], [n_modes], n_pixels, 0,
+        _pack_doubles([0.0] * n_pixels),
+        _pack_doubles(totals[0]), _pack_doubles(totals[1]), _pack_doubles(totals[2]),
+        [hashlib.sha256(path.read_bytes()).hexdigest()],
+    )
+    ic_err = _doubles(final["ic_err"], n_pixels)
+    w_err = _doubles(final["w_err"], n_pixels)
+    for p in range(0, n_pixels, 400):
+        assert ic_err[p] == pytest.approx(
+            math.sqrt(n_modes) * statistics.stdev(row[p][2] for row in rows))
+        assert w_err[p] == pytest.approx(math.sqrt(n_modes * (
+            statistics.variance(row[p][0] for row in rows)
+            + statistics.variance(row[p][1] for row in rows))))
+    assert statistics.fmean(e * e for e in ic_err) == pytest.approx(n_modes, rel=0.1)
+    assert statistics.fmean(e * e for e in w_err) == pytest.approx(2 * n_modes, rel=0.1)
 
 
 @native_stage14
@@ -451,10 +485,10 @@ def test_centered_ic_and_w_sumsq_preserve_extreme_scale(tmp_path, magnitude):
         [hashlib.sha256(path.read_bytes()).hexdigest()],
     )
     assert _doubles(final["ic_err"], 1)[0] == pytest.approx(
-        magnitude, rel=2e-15, abs=0.0
+        2.0 * magnitude, rel=2e-15, abs=0.0
     )
     assert _doubles(final["w_err"], 1)[0] == pytest.approx(
-        math.sqrt(2.0) * magnitude, rel=2e-15, abs=0.0
+        2.0 * math.sqrt(2.0) * magnitude, rel=2e-15, abs=0.0
     )
 
 

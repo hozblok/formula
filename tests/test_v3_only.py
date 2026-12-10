@@ -5,15 +5,13 @@ contract every reader checks against."""
 from __future__ import annotations
 
 import os
-from types import SimpleNamespace
 
 import pytest
 import yaml
 
 from formula.capsysred import Simulation, rays, rays_v3
-from formula.capsysred.rays import (RNG_SCHEME, MultiRaysReader, RaysReader, SceneSeed,
+from formula.capsysred.rays import (RNG_SCHEME, MultiRaysReader, RaysReader,
                                     scene_stream, stream_rng)
-from formula.capsysred.stages.beamlets.workers import _mode_tasks
 from formula.capsysred.trace_v3 import SCENES, archive_fingerprint, main, trace as trace_v3
 
 RAW = {
@@ -51,7 +49,7 @@ def test_replay_refuses_a_file_path(tmp_path):
     _archive(tmp_path)
     single = tmp_path / "rays.jsonl.gz"
     single.write_bytes(b"")
-    for stages in ([14], None):
+    for stages in ([14], ["schematic", 14]):
         with pytest.raises(ValueError, match="not a v3 rays archive directory"):
             Simulation.from_dict(RAW).replay(str(single), str(tmp_path / "out"), stages=stages)
     assert not (tmp_path / "out" / "stage14").exists()
@@ -81,14 +79,11 @@ def test_lattice_streams_keep_their_keys():
     """lattice-v1 addresses rays by name: these draws pin the streams every
     recorded archive was traced from."""
     assert RNG_SCHEME == "lattice-v1"
-    assert [(s.name, int(s)) for s in SceneSeed] == [
-        ("FREE", 2), ("CAPILLARY", 4), ("VALIDATE", 9)]
     assert {k: v["draws"] for k, v in SCENES.items()} == {"capillary": 3, "free": 2}
     pinned = {
-        (7, SceneSeed.CAPILLARY, 3): (0.4718952176367628, 0.45932033687188634),
-        (7, SceneSeed.FREE, 0): (0.6143085400210371, 0.38700909839508324),
-        (7, SceneSeed.VALIDATE): (0.9662832537774956, 0.6768397058653121),
-        (1402, SceneSeed.CAPILLARY, 0): (0.9401691249431681, 0.1834082062779604),
+        (7, "capillary", 3): (0.4718952176367628, 0.45932033687188634),
+        (7, "free", 0): (0.6143085400210371, 0.38700909839508324),
+        (1402, "capillary", 0): (0.9401691249431681, 0.1834082062779604),
     }
     for key, draws in pinned.items():
         rng = stream_rng(*key)
@@ -99,16 +94,9 @@ def test_single_file_api_is_gone():
     for name in ("read_metadata", "write_metadata", "sidecar_metadata", "metadata_path",
                  "scan", "_file_records", "_SCENE_SEED_STRIDE", "FORMAT", "budgets"):
         assert not hasattr(rays, name), name
-    assert not hasattr(SceneSeed, "CAPILLARY_TOPUP")
     for module in ("formula.capsysred.convert_rays_v3", "formula.capsysred.topup_trace"):
         with pytest.raises(ModuleNotFoundError):
             __import__(module)
-
-
-def test_stage11_needs_the_section_index():
-    reader = SimpleNamespace(path="x", parts=[SimpleNamespace(path="x")])
-    with pytest.raises(ValueError, match="per-mode v3 archives only"):
-        _mode_tasks(reader, "capillary")
 
 
 def test_scene_stream_takes_no_rng_offset(tmp_path):

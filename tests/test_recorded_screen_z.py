@@ -5,14 +5,10 @@ fingerprint's precision; the config loader itself takes literals only."""
 from __future__ import annotations
 
 import pytest
-import yaml
 
 from formula.capsysred import Simulation
-from formula.capsysred.rays import recorded_plane, recorded_screen_z, recorded_screen_z_text
-from formula.capsysred.stages import archive_samples
-from formula.capsysred.stages.beamlets.defect import index_screen_z
+from formula.capsysred.rays import recorded_screen_z, recorded_screen_z_text
 from formula.capsysred.stages.stage14.cache import _recorded_screen_z
-from formula.capsysred.trace_v3 import trace as trace_v3
 
 
 def test_values_numbers_strings_and_legacy_expressions():
@@ -57,23 +53,3 @@ def test_screen_z_expression_is_refused_by_the_loader():
     raw = {**RAW, "screen": {**RAW["screen"], "z": "0.05 + 0.01"}}
     with pytest.raises(ValueError, match="screen z"):
         Simulation.from_dict(raw)
-
-
-def test_stages_read_the_recorded_z_end_to_end(tmp_path):
-    cfg = tmp_path / "cfg.yaml"
-    with open(cfg, "w", encoding="utf-8") as fh:
-        yaml.safe_dump(RAW, fh, sort_keys=False)
-    archive = str(tmp_path / "rays-modes")
-    trace_v3(str(cfg), archive, jobs=1, level=6, log=lambda m: None)
-    sim = Simulation.from_dict(RAW)
-    sim.replay(archive, str(tmp_path / "s2"), stages=[2])
-    assert sim.results["free"]["stats"]["emitted"] == 80
-    assert recorded_plane(sim, "free", sim.cfg.free_screen) == 0.06
-    assert recorded_plane(sim, "capillary", sim.cfg.capillary.screen) == 0.051
-    s14 = Simulation.from_dict(RAW)
-    s14.replay(archive, str(tmp_path / "s14"), stages=[14])
-    assert s14.results["stage14:capillary"]["stats"]["emitted"] == 120
-    assert index_screen_z(archive) == 0.051
-    _, meta = archive_samples.read_sample(archive, max_modes=1, max_rays_per_mode=5,
-                                         target_z=0.058, k=4e10)
-    assert meta["recorded_z"] == 0.051

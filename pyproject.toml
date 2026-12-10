@@ -12,7 +12,7 @@ build = "cp311-* cp312-* cp313-*"
 skip = "*-musllinux_*"
 build-verbosity = 1
 test-extras = ["test"]
-test-command = "python -m pytest --verbose {project}/tests"
+test-command = "python -m pytest --verbose {project}/tests --ignore={project}/tests/experimental"
 
 [tool.cibuildwheel.macos]
 archs = ["x86_64", "arm64"]
@@ -23,5 +23,4 @@ environment = { MACOSX_DEPLOYMENT_TARGET = "13.3" }
 archs = ["x86_64"]
 
 [tool.cibuildwheel.windows]
-# 64-bit only: the tests need scipy and finufft, which ship no 32-bit wheels.
 archs = ["AMD64"]

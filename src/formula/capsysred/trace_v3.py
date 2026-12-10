@@ -41,8 +41,7 @@ from .shared.types import ray_record
 from .trace import trace_ray
 
 # aim draws per ray, asserted by tests (rng skip counts)
-SCENES = {"capillary": {"tag": rays.SceneSeed.CAPILLARY, "draws": 3},
-          "free": {"tag": rays.SceneSeed.FREE, "draws": 2}}
+SCENES = {"capillary": {"draws": 3}, "free": {"draws": 2}}
 AIM_DRAWS = SCENES["capillary"]["draws"]
 MAX_JOBS = 1024
 
@@ -88,6 +87,15 @@ def _worker_scene(scene: str):
     return _W[scene]
 
 
+def lattice_mode(seed, scene, mode, r0, src, screen, aim_factory):
+    """Origin and aim of one mode, its stream advanced to ray r0."""
+    rng = rays.stream_rng(seed, scene, mode)
+    origin = Source(src, rng).mode_origin()
+    for _ in range(SCENES[scene]["draws"] * r0):
+        rng.random()
+    return origin, aim_factory(None, screen, rng)
+
+
 def _trace_section(archive, scene, mode, r0, r1, origin_str, lean, level):
     sim = _W["sim"]
     src, screen, optic, aim_factory, tracer = _worker_scene(scene)
@@ -103,18 +111,13 @@ def _trace_section(archive, scene, mode, r0, r1, origin_str, lean, level):
     tmp = final + ".tmp"
     if os.path.lexists(tmp):
         os.remove(tmp)
-    rng = rays.stream_rng(cfg.seed, SCENES[scene]["tag"], mode)
-    origin = Source(src, rng).mode_origin()
+    origin, aim = lattice_mode(cfg.seed, scene, mode, r0, src, screen, aim_factory)
     if origin_str is None:
         origin_str = [rays.archive_text(c) for c in origin]
     elif [rays.archive_text(c) for c in origin] != list(origin_str):
         raise ValueError(f"{scene} mode {mode}: lattice origin differs from the header")
     extra = {"rng": {"scheme": rays.RNG_SCHEME, "seed": cfg.seed, "aim_draws": draws},
              "provenance": provenance(tracer)}
-    draw = rng.random
-    for _ in range(draws * r0):
-        draw()
-    aim = aim_factory(None, screen, rng)
     writer = rays_v3.SectionWriter(archive, scene, mode, r0, r1, origin_str, extra, level)
     ray = r0
     try:
@@ -221,34 +224,28 @@ def trace(config_path: str, archive: str, jobs: int,
     tasks = [(scene, mode, n0, target, origins[mode])
              for scene, n_modes, n0, target, origins in plan
              for mode in range(n_modes)]
+
+    def collect(done, result):
+        nonlocal reused
+        entry, was_reused = result
+        new_entries.append(rays_v3.Section(**entry))
+        reused += was_reused
+        if done % max(1, total // 20) == 0 or done == total:
+            log(f"  {done}/{total} modes ({(time.time() - started) / 60:.1f} min)")
+
     if jobs == 1:
         # In-process: no spawn cost, same code path as the pool workers.
         _init_worker(cfg.raw)
-        results = (_trace_section(archive, scene, mode, n0, target, origin,
-                                  lean, level)
-                   for scene, mode, n0, target, origin in tasks)
-        done = 0
-        for entry, was_reused in results:
-            new_entries.append(rays_v3.Section(**entry))
-            reused += was_reused
-            done += 1
-            if done % max(1, total // 20) == 0 or done == total:
-                log(f"  {done}/{total} modes ({(time.time() - started) / 60:.1f} min)")
+        for done, task in enumerate(tasks, 1):
+            collect(done, _trace_section(archive, *task, lean, level))
     else:
         with concurrent.futures.ProcessPoolExecutor(
                 max_workers=jobs, initializer=_init_worker,
                 initargs=(cfg.raw,)) as pool:
-            futures = [pool.submit(_trace_section, archive, scene, mode, n0,
-                                   target, origin, lean, level)
-                       for scene, mode, n0, target, origin in tasks]
-            done = 0
-            for fut in concurrent.futures.as_completed(futures):
-                entry, was_reused = fut.result()
-                new_entries.append(rays_v3.Section(**entry))
-                reused += was_reused
-                done += 1
-                if done % max(1, total // 20) == 0 or done == total:
-                    log(f"  {done}/{total} modes ({(time.time() - started) / 60:.1f} min)")
+            futures = [pool.submit(_trace_section, archive, *task, lean, level)
+                       for task in tasks]
+            for done, fut in enumerate(concurrent.futures.as_completed(futures), 1):
+                collect(done, fut.result())
     index = (rays_v3.write_index(archive, old_entries + new_entries)
              if new_entries else rays_v3.load_index(archive))
     summary = {"scenes": [(scene, n0, target) for scene, _, n0, target, _ in plan],

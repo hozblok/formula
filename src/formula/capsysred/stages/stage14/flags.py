@@ -158,6 +158,7 @@ class PixelStatistics:
     mu_raw: float | None = None
     mu_raw_err: float | None = None
     n_mu_loo_valid: int | None = None
+    mu_err_unmasked: float | None = None    # the error of mu, whatever the flag
 
 
 def validate_counters(counters: PixelCounters) -> None:
@@ -381,7 +382,13 @@ def validate_serializer_invariants(
     w_err = _require_optional_nonnegative("w_err", stats.w_err)
     mu_raw = _require_optional_nonnegative("mu_raw", stats.mu_raw)
     mu_raw_err = _require_optional_nonnegative("mu_raw_err", stats.mu_raw_err)
+    mu_err_unmasked = _require_optional_nonnegative(
+        "mu_err_unmasked", stats.mu_err_unmasked)
 
+    if mu_raw_err is not None and mu_err_unmasked != mu_raw_err:
+        raise Stage14InvariantError(
+            "mu_err_unmasked must equal a published mu_raw_err"
+        )
     if (ic is None) != (ic_err is None):
         raise Stage14InvariantError("ic and ic_err must be null together")
     if (w_abs is None) != (w_err is None):
@@ -411,7 +418,8 @@ def validate_serializer_invariants(
             raise Stage14InvariantError(
                 "uncomputed jackknife requires a null flag"
             )
-        if any(value is not None for value in (ic_err, w_err, mu_raw_err, n_valid)):
+        if any(value is not None for value in (
+                ic_err, w_err, mu_raw_err, n_valid, mu_err_unmasked)):
             raise Stage14InvariantError(
                 "uncomputed jackknife requires null error and LOO fields"
             )
@@ -455,6 +463,13 @@ def validate_serializer_invariants(
     if has_shared_realization != (w_abs is not None):
         raise Stage14InvariantError(
             "w_abs/w_err availability must match m_ref_realizations"
+        )
+    if mu_err_unmasked is not None and (
+            is_reference or ic is None or ic <= 0.0 or w_abs is None
+            or ref_status not in ("ok", "weak")):
+        raise Stage14InvariantError(
+            "mu_err_unmasked requires a non-reference pixel with ic > 0 "
+            "and w_abs under an ok or weak reference"
         )
 
     if is_reference:
@@ -533,12 +548,10 @@ def validate_serializer_invariants(
 
 _ROW_KEYS = frozenset(
     {
-        "stage_id",
         "screen",
         "pixel",
         "is_reference",
         "ref_status",
-        "jackknife_computed",
         "n_jackknife_units",
         "jackknife_unit",
         "x_um",
@@ -547,6 +560,7 @@ _ROW_KEYS = frozenset(
         "n_rays",
         "mu_raw",
         "mu_raw_err",
+        "mu_err_unmasked",
         "ic",
         "ic_err",
         "w_abs",
@@ -576,8 +590,6 @@ def validate_pixel_row(
             details.append(f"extra={sorted(extra)}")
         raise Stage14InvariantError("invalid pixel-row schema: " + ", ".join(details))
 
-    if row["stage_id"] != 14 or not _is_integer(row["stage_id"]):
-        raise Stage14InvariantError("stage_id must be integer 14")
     screen = row["screen"]
     if (not isinstance(screen, str)
             or not (screen == "capillary"
@@ -585,21 +597,19 @@ def validate_pixel_row(
                         and screen[11:].isdigit()
                         and int(screen[11:]) > 0))):
         raise Stage14InvariantError(
-            "screen must be 'capillary' or 'capillary-sN' in schema v1"
+            "screen must be 'capillary' or 'capillary-sN' in schema v3"
         )
     _require_integer("pixel", row["pixel"], minimum=0)
     _require_finite("x_um", row["x_um"])
     _require_finite("y_um", row["y_um"])
     if not isinstance(row["is_reference"], bool):
         raise Stage14InvariantError("is_reference must be a bool")
-    if not isinstance(row["jackknife_computed"], bool):
-        raise Stage14InvariantError("jackknife_computed must be a bool")
 
-    computed = cast(bool, row["jackknife_computed"])
+    computed = row["ref_status"] != "jackknife-unavailable"
     unit = row["jackknife_unit"]
     if computed and unit != "mode":
         raise Stage14InvariantError(
-            "computed schema v1 requires jackknife_unit='mode'"
+            "computed schema v3 requires jackknife_unit='mode'"
         )
     if not computed and unit is not None:
         raise Stage14InvariantError(
@@ -625,6 +635,7 @@ def validate_pixel_row(
         mu_raw=cast(float | None, row["mu_raw"]),
         mu_raw_err=cast(float | None, row["mu_raw_err"]),
         n_mu_loo_valid=cast(int | None, row["n_mu_loo_valid"]),
+        mu_err_unmasked=cast(float | None, row["mu_err_unmasked"]),
     )
     validate_serializer_invariants(
         stats,
@@ -649,7 +660,7 @@ def serialize_pixel(
     thresholds: FlagThresholds,
     screen: str = "capillary",
 ) -> dict[str, object]:
-    """Build and validate one schema-v1 JSON object.
+    """Build and validate one schema-v3 JSON object.
 
     The returned mapping contains only JSON-native values.  A caller should
     still use ``json.dumps(..., allow_nan=False)`` as a final defence.
@@ -664,12 +675,10 @@ def serialize_pixel(
     )
     counters = stats.counters
     row: dict[str, object] = {
-        "stage_id": 14,
         "screen": screen,
         "pixel": pixel,
         "is_reference": is_reference,
         "ref_status": ref_status,
-        "jackknife_computed": True,
         "n_jackknife_units": n_jackknife_units,
         "jackknife_unit": "mode",
         "x_um": x_um,
@@ -678,6 +687,7 @@ def serialize_pixel(
         "n_rays": counters.n_rays,
         "mu_raw": stats.mu_raw,
         "mu_raw_err": stats.mu_raw_err,
+        "mu_err_unmasked": stats.mu_err_unmasked,
         "ic": stats.ic,
         "ic_err": stats.ic_err,
         "w_abs": stats.w_abs,

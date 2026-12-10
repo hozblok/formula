@@ -77,7 +77,6 @@ def test_zero_direction_rejected():
 
 def test_non_finite_coordinates_rejected_on_every_axis():
     # The surface ignores y and z, yet point_at and the normalization use all three coordinates.
-    from formula import NumberContext
     rs = RaySurface("x-1", precision=64)
     N = NumberContext(64)
     nan, inf = N(0) / N(0), N(1) / N(0)

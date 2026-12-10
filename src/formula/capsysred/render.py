@@ -239,6 +239,26 @@ CBAR_GUTTER = 92      # heatmap colorbar margin
 LEGEND_GUTTER = 190   # category_map legend margin
 
 
+def _map_axes(w, h, extent, right=16, equal=True):
+    """Axes over extent=(x0,x1,y0,y1) and the height.
+    equal=True: pick h so one data unit spans equal px on both axes."""
+    ranges = (extent[0], extent[1]), (extent[2], extent[3])
+    ax = _Axes(w, h, *ranges, right=right)
+    if equal:
+        span = (ax.px1 - ax.px0) * (extent[3] - extent[2]) / (extent[1] - extent[0])
+        h = round(h - (ax.py0 - ax.py1) + span)
+        ax = _Axes(w, h, *ranges, right=right)
+    return ax, h
+
+
+def _image(ax, rows, pixelated=True):
+    """PNG of rows stretched over the plot area."""
+    crisp = 'image-rendering="pixelated" ' if pixelated else ""
+    return (f'<image x="{ax.px0:.1f}" y="{ax.py1:.1f}" '
+            f'width="{ax.px1 - ax.px0:.1f}" height="{ax.py0 - ax.py1:.1f}" '
+            f'preserveAspectRatio="none" {crisp}href="{_png_uri(rows)}"/>')
+
+
 def _mark_pixel(ax, mark, nx, ny):
     """Reference pixel as one filled data cell."""
     w = (ax.px1 - ax.px0) / nx
@@ -281,17 +301,9 @@ def heatmap(grid, extent, title, xlabel, ylabel, subtitle="", cbar_label="",
                      if value is None else tone(float(value)))
             row.extend([color] * scale)
         rows.extend([row] * scale)
-    ax = _Axes(w, h, (extent[0], extent[1]), (extent[2], extent[3]), right=CBAR_GUTTER)
-    if equal:
-        # size h so one data unit spans equal px on both axes
-        span = (ax.px1 - ax.px0) * (extent[3] - extent[2]) / (extent[1] - extent[0])
-        h = round(h - (ax.py0 - ax.py1) + span)
-        ax = _Axes(w, h, (extent[0], extent[1]), (extent[2], extent[3]), right=CBAR_GUTTER)
+    ax, h = _map_axes(w, h, extent, CBAR_GUTTER, equal)
     e = ax.frame(xlabel, ylabel, title, subtitle)
-    e.append(f'<image x="{ax.px0:.1f}" y="{ax.py1:.1f}" '
-             f'width="{ax.px1 - ax.px0:.1f}" height="{ax.py0 - ax.py1:.1f}" '
-             f'preserveAspectRatio="none" image-rendering="pixelated" '
-             f'href="{_png_uri(rows)}"/>')
+    e.append(_image(ax, rows))
     if mark:
         e.append(_mark_pixel(ax, mark, nx, ny))
     cb = [[(diverging_color(1.0 - 2.0 * j / 255.0) if diverging else viridis(1.0 - j / 255.0))] * 12
@@ -332,14 +344,9 @@ def ray_scatter(counts, extent, title, xlabel, ylabel, subtitle="", w=640):
             t = (v / vmax) ** 0.4 if v else 0.0
             row.append(tuple(round(255 + (c - 255) * t) for c in blue))
         rows.append(row)
-    ax = _Axes(w, 460, (extent[0], extent[1]), (extent[2], extent[3]))
-    span = (ax.px1 - ax.px0) * (extent[3] - extent[2]) / (extent[1] - extent[0])
-    h = round(460 - (ax.py0 - ax.py1) + span)
-    ax = _Axes(w, h, (extent[0], extent[1]), (extent[2], extent[3]))
+    ax, h = _map_axes(w, 460, extent)
     e = ax.frame(xlabel, ylabel, title, subtitle)
-    e.append(f'<image x="{ax.px0:.1f}" y="{ax.py1:.1f}" '
-             f'width="{ax.px1 - ax.px0:.1f}" height="{ax.py0 - ax.py1:.1f}" '
-             f'preserveAspectRatio="none" href="{_png_uri(rows)}"/>')
+    e.append(_image(ax, rows, pixelated=False))
     return {"w": w, "h": h, "body": "".join(e)}
 
 
@@ -456,16 +463,9 @@ def category_map(grid, extent, title, xlabel, ylabel, subtitle="", mark=None,
                      else (null_a if (ix + iy) % 2 == 0 else null_b))
             row.extend([color] * scale)
         rows.extend([row] * scale)
-    ax = _Axes(w, h, (extent[0], extent[1]), (extent[2], extent[3]), right=LEGEND_GUTTER)
-    if equal:
-        span = (ax.px1 - ax.px0) * (extent[3] - extent[2]) / (extent[1] - extent[0])
-        h = round(h - (ax.py0 - ax.py1) + span)
-        ax = _Axes(w, h, (extent[0], extent[1]), (extent[2], extent[3]), right=LEGEND_GUTTER)
+    ax, h = _map_axes(w, h, extent, LEGEND_GUTTER, equal)
     e = ax.frame(xlabel, ylabel, title, subtitle)
-    e.append(f'<image x="{ax.px0:.1f}" y="{ax.py1:.1f}" '
-             f'width="{ax.px1 - ax.px0:.1f}" height="{ax.py0 - ax.py1:.1f}" '
-             f'preserveAspectRatio="none" image-rendering="pixelated" '
-             f'href="{_png_uri(rows)}"/>')
+    e.append(_image(ax, rows))
     if mark:
         e.append(_mark_pixel(ax, mark, nx, ny))
     observed = counts or {}
@@ -508,16 +508,9 @@ def overlay_map(mu_grid, flag_grid, extent, title, xlabel, ylabel,
                 color = viridis(min(float(value), 1.0))
             row.extend([color] * scale)
         rows.extend([row] * scale)
-    ax = _Axes(w, h, (extent[0], extent[1]), (extent[2], extent[3]), right=26)
-    if equal:
-        span = (ax.px1 - ax.px0) * (extent[3] - extent[2]) / (extent[1] - extent[0])
-        h = round(h - (ax.py0 - ax.py1) + span)
-        ax = _Axes(w, h, (extent[0], extent[1]), (extent[2], extent[3]), right=26)
+    ax, h = _map_axes(w, h, extent, 26, equal)
     e = ax.frame(xlabel, ylabel, title, subtitle)
-    e.append(f'<image x="{ax.px0:.1f}" y="{ax.py1:.1f}" '
-             f'width="{ax.px1 - ax.px0:.1f}" height="{ax.py0 - ax.py1:.1f}" '
-             f'preserveAspectRatio="none" image-rendering="pixelated" '
-             f'href="{_png_uri(rows)}"/>')
+    e.append(_image(ax, rows))
     if mark:
         e.append(f'<circle cx="{ax.x(mark[0]):.1f}" cy="{ax.y(mark[1]):.1f}" r="5" '
                  f'fill="none" stroke="#d62728" stroke-width="1.8"/>')
@@ -534,17 +527,18 @@ def gauge_table(checks, title, header="", footer="", w=770):
     """Check rows: name + detail line, big value, gauge with a threshold.
 
     checks: [{name, detail, big, value, lo, hi, threshold, threshold_label}];
-    value None = unavailable (no marker, warn tone)."""
-    top, row_h, bottom = 96, 92, 34
+    value None = unavailable (no marker, warn tone). An empty title takes no room."""
+    up = 0 if title else 22
+    top, row_h, bottom = 96 - up, 92, 34
     h = top + row_h * len(checks) + bottom
     x_check, x_big, x_gauge, gauge_w = 14, 400, 545, 205
-    e = [_text(x_check, 24, title, 15, "start", "#111", 'font-weight="bold"')]
+    e = [_text(x_check, 24, title, 15, "start", "#111", 'font-weight="bold"')] if title else []
     if header:
-        e.append(_text(x_check, 46, header, 11, "start", "#666"))
+        e.append(_text(x_check, 46 - up, header, 11, "start", "#666"))
     for x, label in ((x_check, "check"), (x_big, "value"),
                      (x_gauge, "gauge · threshold")):
-        e.append(_text(x, 72, label, 11, "start", "#666", 'font-weight="bold"'))
-    e.append(_line(0, 80, w, 80, "#bbb", 0.8))
+        e.append(_text(x, 72 - up, label, 11, "start", "#666", 'font-weight="bold"'))
+    e.append(_line(0, 80 - up, w, 80 - up, "#bbb", 0.8))
     for i, c in enumerate(checks):
         y = top + row_h * i + row_h / 2
         value = c["value"]

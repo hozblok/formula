@@ -1,28 +1,35 @@
-"""CLI: python3 -m formula.capsysred config.yaml -o out/ [--stages 1,14]
+"""CLI: python3 -m formula.capsysred config.yaml -o out/ --stages schematic,14
 [--replay ARCHIVE...]. Stages only read rays: out/rays-modes or the --replay
 archives; recordings come from python -m formula.capsysred.trace_v3."""
 
 import argparse
 import sys
 
-from .simulation import KNOWN_STAGES, Simulation
+from .simulation import Simulation
 
 
-def main(argv=None) -> int:
+STAGES_HELP = "which stages to run, e.g. schematic,14"
+
+
+def _stages(text: str) -> list:
+    """Stage keys of a comma-separated list: a number is an int, a name a str."""
+    keys = [int(s) if s.isdigit() else s for s in text.replace(" ", "").split(",")]
+    if "" in keys:
+        raise argparse.ArgumentTypeError(f"comma-separated stage keys, got {text!r}")
+    return keys
+
+
+def main(argv=None, sim_class=Simulation, prog="python3 -m formula.capsysred",
+         stages_help=STAGES_HELP) -> int:
     parser = argparse.ArgumentParser(
-        prog="python3 -m formula.capsysred",
+        prog=prog,
         description="Source → capillaries → screen → |μ| and I: "
                     "images and a timestamped report-*.md into the output directory (rays are recorded "
                     "separately by python -m formula.capsysred.trace_v3).")
     parser.add_argument("config", help="YAML with simulation parameters")
     parser.add_argument("-o", "--out", default="capsysred-out",
                         help="output directory (default ./capsysred-out)")
-    parser.add_argument("--stages", default=None,
-                        help="which stages to run, e.g. 1,2,3 (default: 1, "
-                             "2+3 for a free scene, 14 for a capillary scene; "
-                             "3 requires 2, which is added automatically); "
-                             "17: experimental archive phase checks or canonical coherence map; "
-                             "18: experimental archive contour coherence map")
+    parser.add_argument("--stages", required=True, type=_stages, help=stages_help)
     parser.add_argument("--replay", metavar="ARCHIVE", default=None,
                         nargs="+",
                         help="rays recording(s) to re-evaluate with the spectrum and "
@@ -34,14 +41,12 @@ def main(argv=None) -> int:
                              "never traces")
     args = parser.parse_args(argv)
 
-    stages = None
-    if args.stages:
-        stages = sorted({int(s) for s in args.stages.replace(" ", "").split(",")})
-        bad = [s for s in stages if s not in KNOWN_STAGES]
-        if bad:
-            parser.error(f"no such stages: {bad}; available {list(KNOWN_STAGES)}")
+    stages = args.stages
+    bad = [s for s in stages if s not in sim_class.KNOWN_STAGES]
+    if bad:
+        parser.error(f"no such stages: {bad}; available {list(sim_class.KNOWN_STAGES)}")
 
-    sim = Simulation.from_yaml(args.config)
+    sim = sim_class.from_yaml(args.config)
     result = (sim.replay(args.replay, args.out, stages=stages) if args.replay
               else sim.run(args.out, stages=stages))
     print(f"{result['out_dir']}: " + ", ".join(result["files"]))
