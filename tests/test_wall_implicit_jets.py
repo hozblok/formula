@@ -6,7 +6,7 @@ import pytest
 
 from formula import Formula, NumberContext
 from formula.capsysred.shared.nums import vunit
-from formula.capsysred.stages._ray_jets import _Algebra
+from formula.capsysred.shared.jets import _Algebra
 from formula.capsysred.surfaces import ImplicitWall
 
 

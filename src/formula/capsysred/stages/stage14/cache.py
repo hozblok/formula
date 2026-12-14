@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from array import array
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 import concurrent.futures
 from contextlib import contextmanager
 import copy
@@ -18,6 +18,7 @@ import sys
 import time
 from dataclasses import dataclass
 from types import SimpleNamespace
+from typing import TYPE_CHECKING
 
 from .... import __version__, _formula
 from ... import rays_v3
@@ -38,6 +39,10 @@ from ...rays import RNG_SCHEME, geometry_metadata, metadata_equal, recorded_scre
 from ...screen import ScatterRaster, ScreenGrid
 from ...shared.utils import durable_open
 
+if TYPE_CHECKING:
+    from ...config import ScreenCfg
+    from ...simulation import Simulation
+
 
 STAGE_ID = 14
 CACHE_SCHEMA = 1
@@ -53,20 +58,20 @@ STREAM_COUNTERS = ("emitted", "screen", "absorbed", "lost", "off_window",
 _KNOWN_RNG_SCHEMES = (RNG_SCHEME,)
 
 
-def _canonical(value) -> str:
+def _canonical(value: object) -> str:
     return json.dumps(value, sort_keys=True, separators=(",", ":"),
                       ensure_ascii=False, allow_nan=False)
 
 
-def _identity(value) -> str:
+def _identity(value: dict) -> str:
     return hashlib.sha256(_canonical(value).encode("utf-8")).hexdigest()
 
 
-def _json_copy(value):
+def _json_copy(value: dict) -> dict:
     return json.loads(json.dumps(value, sort_keys=True, default=str))
 
 
-def _write_json(path: str, value) -> None:
+def _write_json(path: str, value: dict) -> None:
     with durable_open(path, encoding="utf-8", newline="\n") as fh:
         json.dump(value, fh, ensure_ascii=False, indent=2, allow_nan=False)
         fh.write("\n")
@@ -87,7 +92,7 @@ def _publish_cache_tree(ready: str, final: str) -> None:
         ) from exc
 
 
-def _read_json(path: str):
+def _read_json(path: str) -> dict:
     try:
         with open(path, encoding="utf-8") as fh:
             value = json.load(fh)
@@ -114,7 +119,7 @@ def _array_bytes(values: array) -> bytes:
     return clone.tobytes()
 
 
-def _require_array_bytes(name: str, data, itemsize: int, count: int) -> bytes:
+def _require_array_bytes(name: str, data: bytes, itemsize: int, count: int) -> bytes:
     value = bytes(data)
     expected = itemsize * count
     if len(value) != expected:
@@ -162,7 +167,7 @@ def _screen_contract(grid: ScreenGrid, ref: int) -> dict:
     }
 
 
-def _reference_pixel(screen_cfg, grid: ScreenGrid) -> int:
+def _reference_pixel(screen_cfg: ScreenCfg, grid: ScreenGrid) -> int:
     xy = screen_cfg.reference
     xf, yf = xy if xy is not None else (grid.cxf, grid.cyf)
     if not (math.isfinite(xf) and math.isfinite(yf)
@@ -177,7 +182,7 @@ def _reference_pixel(screen_cfg, grid: ScreenGrid) -> int:
     return pixel
 
 
-def _analysis_signature(sim, screen_contract: dict) -> dict:
+def _analysis_signature(sim: Simulation, screen_contract: dict) -> dict:
     return {
         "cache_schema": CACHE_SCHEMA,
         "estimator_version": ESTIMATOR_VERSION,
@@ -200,12 +205,12 @@ class InputPart:
     n_rays: int
     source_z: float
     input_id: str
-    seed: object
+    seed: int | None
     analysis_id: str
     cache_dir: str
     identity: dict
     bytes: int
-    index: object
+    index: rays_v3.Index
 
 
 @dataclass
@@ -223,7 +228,7 @@ class ScreenTarget:
 
     label: str
     index: int
-    cfg: object
+    cfg: ScreenCfg
     grid: ScreenGrid
     ref: int
     contract: dict
@@ -250,7 +255,8 @@ class CacheBuild:
     started_at: float
 
 
-def _prepare_inputs(sim, paths, signature: dict) -> list[InputPart]:
+def _prepare_inputs(sim: Simulation, paths: list[str],
+                    signature: dict) -> list[InputPart]:
     if not paths:
         raise ValueError("stage 14 requires at least one rays archive")
     expected_core = _trace_core(geometry_metadata(sim.cfg))
@@ -340,7 +346,7 @@ def _prepare_inputs(sim, paths, signature: dict) -> list[InputPart]:
     return parts
 
 
-def _screen_targets(sim, paths) -> list[ScreenTarget]:
+def _screen_targets(sim: Simulation, paths: list[str]) -> list[ScreenTarget]:
     """Bind main and configured extra screens to independent cache IDs."""
     cap = sim.cfg.capillary
     configs = cap.all_screens
@@ -359,7 +365,8 @@ def _screen_targets(sim, paths) -> list[ScreenTarget]:
     return targets
 
 
-def _native_store(path, n_modes, n_pixels, ref, kms, weights):
+def _native_store(path: str, n_modes: int, n_pixels: int, ref: int,
+                  kms: list[float], weights: list[float]):
     cls = getattr(_formula, "Stage14Store", None)
     if cls is None:
         raise RuntimeError(
@@ -382,7 +389,7 @@ def _archive_lines(part: InputPart,
     if rays_v3.index_digest(part.path) != expected:
         raise ValueError(f"{part.path}: rays index changed before cache build")
 
-    def lines():
+    def lines() -> Iterator[str]:
         yield "{}\n"
         for sections in part.index.modes("capillary")[m0:m1]:
             for entry in sections:
@@ -396,7 +403,7 @@ def _archive_lines(part: InputPart,
         raise ValueError(f"{part.path}: rays index changed during cache build")
 
 
-def _amplitudes_factory(sim):
+def _amplitudes_factory(sim: Simulation) -> Callable[[list[float]], list[complex]]:
     if sim.per_line or len(sim.lines) == 1:
         return FloatLineAmplitudes(sim.cfg.material, sim.lines, sim.numbers)
     central = FloatLineAmplitudes(
@@ -405,14 +412,15 @@ def _amplitudes_factory(sim):
     )
     n = len(sim.lines)
 
-    def frozen(sins):
+    def frozen(sins: list[float]) -> list[complex]:
         value = central(sins)[0]
         return [value] * n
 
     return frozen
 
 
-def _project_coordinates(row: dict, source_z: float, target_z: float):
+def _project_coordinates(row: dict, source_z: float,
+                         target_z: float) -> tuple[float, float, float, bool]:
     try:
         x, y = float(row["x"]), float(row["y"])
         dx, dy = float(row["dx"]), float(row["dy"])
@@ -431,7 +439,7 @@ def _project_coordinates(row: dict, source_z: float, target_z: float):
     return x, y, opl, True
 
 
-def _row_ids(row: dict, path: str):
+def _row_ids(row: dict, path: str) -> tuple[int, int]:
     mode, ray = row.get("mode"), row.get("ray")
     if (type(mode) is not int or type(ray) is not int
             or mode < 0 or ray < 0):
@@ -439,7 +447,8 @@ def _row_ids(row: dict, path: str):
     return mode, ray
 
 
-def _validate_row(row: dict, line_no: int, path: str, trailers: dict):
+def _validate_row(row: dict, line_no: int, path: str,
+                  trailers: dict) -> tuple[str, int, int, list[float], str]:
     """Shape checks of one ray row (``trailers`` is read only); returns
     the parsed ``(scene, mode, ray, sins, fate)``."""
     scene = row.get("stage")
@@ -497,9 +506,10 @@ def _validate_row(row: dict, line_no: int, path: str, trailers: dict):
     return scene, mode, ray, sins, fate
 
 
-def _build_stream_fanout(sim, part: InputPart, builds: list[CacheBuild],
-                         log, mode_range=None,
-                         quiet=False) -> tuple[list[dict], list[int]]:
+def _build_stream_fanout(sim: Simulation, part: InputPart,
+                         builds: list[CacheBuild], log: Callable[[str], None],
+                         mode_range: tuple[int, int] | None = None,
+                         quiet: bool = False) -> tuple[list[dict], list[int]]:
     """Strictly decode one archive (or a v3 mode range) into every missing
     screen cache."""
     if not builds:
@@ -750,7 +760,7 @@ def _parse_aggregates(data: bytes, label: str, npix: int, max_bounces: int,
         raise ValueError(f"{label}: invalid aggregate header")
     offset = 16
 
-    def take(typecode, width, count):
+    def take(typecode: str, width: int, count: int) -> array:
         nonlocal offset
         value = _typed_array(typecode, data[offset:offset + width * count])
         offset += width * count
@@ -829,7 +839,7 @@ def _load_cache(part: InputPart, signature: dict, npix: int,
     return cache
 
 
-def _prepare_cache_build(sim, target: ScreenTarget, part: InputPart,
+def _prepare_cache_build(sim: Simulation, target: ScreenTarget, part: InputPart,
                          with_store: bool = True) -> CacheBuild:
     """Exclusively reserve one missing cache and construct its native store.
 
@@ -860,7 +870,7 @@ def _prepare_cache_build(sim, target: ScreenTarget, part: InputPart,
     )
 
 
-def _finish_cache_build(sim, build: CacheBuild, stats: dict,
+def _finish_cache_build(sim: Simulation, build: CacheBuild, stats: dict,
                         bounce_hist: list[int], native: dict | None = None) -> CachePart:
     """Validate, serialize and publish one fan-out store after stream EOF.
 
@@ -1113,8 +1123,10 @@ def _range_worker(raw_cfg: dict, archive_path: str, contract: dict,
     return m0, m1
 
 
-def _build_fanout_parallel(sim, part: InputPart, builds: list[CacheBuild],
-                           jobs: int, log):
+def _build_fanout_parallel(sim: Simulation, part: InputPart,
+                           builds: list[CacheBuild], jobs: int,
+                           log: Callable[[str], None],
+                           ) -> tuple[list[dict], list[int], list[dict]]:
     """Decode one v3 archive in parallel mode ranges (published atomically,
     so a rerun reuses completed ranges), then assemble each screen's
     canonical rows file and summed aggregates."""
@@ -1233,7 +1245,8 @@ def _build_fanout_parallel(sim, part: InputPart, builds: list[CacheBuild],
     return stats_rows, bounce_hist, natives
 
 
-def _missing_cache_specs(targets: list[ScreenTarget]):
+def _missing_cache_specs(
+        targets: list[ScreenTarget]) -> list[tuple[ScreenTarget, InputPart]]:
     """Unique missing cache directories; identical screens share content."""
     unique = {}
     for target in targets:
@@ -1244,7 +1257,9 @@ def _missing_cache_specs(targets: list[ScreenTarget]):
     return list(unique.values())
 
 
-def _preflight_fanout_builds(missing, max_bounces: int, log, jobs: int = 1) -> None:
+def _preflight_fanout_builds(missing: list[tuple[ScreenTarget, InputPart]],
+                             max_bounces: int, log: Callable[[str], None],
+                             jobs: int = 1) -> None:
     """Check the summed footprint of every screen x input cache miss."""
     groups = {}
     for target, part in missing:
@@ -1277,7 +1292,8 @@ def _preflight_fanout_builds(missing, max_bounces: int, log, jobs: int = 1) -> N
                 "Stage-14 screen caches")
 
 
-def _load_or_build_screen_caches(sim, targets: list[ScreenTarget], log,
+def _load_or_build_screen_caches(sim: Simulation, targets: list[ScreenTarget],
+                                 log: Callable[[str], None],
                                  jobs: int = 1) -> set[str]:
     """Resolve every target cache and decode each missing archive only once.
 

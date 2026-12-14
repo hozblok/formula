@@ -4,7 +4,7 @@ import pytest
 
 from formula import Formula, NumberContext, Solver
 from formula.capsysred.shared.implicit_surface import Surface
-from formula.capsysred.shared.jets import _Algebra, _Jet
+from formula.capsysred.shared.jets import _Algebra
 
 
 @pytest.mark.parametrize("formula_type", [Formula, Solver])
@@ -80,14 +80,6 @@ def test_rounded_jet_precision_matches_the_formula_precision():
     assert tuple(map(float, gradient[1].c)) == (6, 2, 2, 0)
 
 
-def test_ray_jets_reexports_the_shared_classes():
-    from formula.capsysred.stages import _ray_jets
-
-    assert _ray_jets.Surface is Surface
-    assert _ray_jets._Algebra is _Algebra
-    assert _ray_jets._Jet is _Jet
-
-
 @pytest.mark.parametrize("existing_formula", [False, True])
 def test_coordinate_scale_must_match_effective_surface_precision(existing_formula):
     expression = Formula("x", precision=64) if existing_formula else "x"
@@ -108,7 +100,6 @@ def test_coordinate_scale_precision_is_checked_for_backend_values_too():
 
 def test_algebra_precision_range_and_rounding():
     # A request past MAX_PRECISION must not silently become backend 16.
-    import pytest
     from formula import MAX_PRECISION
     for bad in (MAX_PRECISION + 1, 0, -1):
         with pytest.raises(ValueError, match="precision must be in"):

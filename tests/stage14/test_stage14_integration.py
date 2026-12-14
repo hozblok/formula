@@ -39,8 +39,11 @@ def _config(n_modes=10, seed=101, *, thresholds=None):
     return raw
 
 
-def _write_controlled_rays(write_v3_archive, path, raw, signs):
-    """Two occupied pixels with a known cross-mode phase cancellation."""
+def _write_controlled_rays(write_v3_archive, path, raw, signs, *, ref_rays=None):
+    """Two occupied pixels with a known cross-mode phase cancellation.
+
+    ref_rays: the rays of each mode at the reference pixel, half by default.
+    """
     sim = Simulation.from_dict(raw)
     cfg = sim.cfg
     grid = ScreenGrid(cfg.capillary.screen)
@@ -55,7 +58,7 @@ def _write_controlled_rays(write_v3_archive, path, raw, signs):
     for mode, sign in enumerate(signs):
         rows = []
         for ray in range(n_rays):
-            at_ref = ray < n_rays // 2
+            at_ref = ray < (n_rays // 2 if ref_rays is None else ref_rays[mode])
             x, y = (x_ref, y_ref) if at_ref else (x_target, y_target)
             opl = 0.0 if at_ref or sign > 0 else phase_flip
             rows.append({
@@ -95,6 +98,7 @@ def test_stage14_cache_hit_schema(tmp_path, monkeypatch, write_v3_archive):
     assert new["n_modes"] == 10
     assert new["ref_pixel"] == ref
     assert new["ref_status"] == "ok"
+    assert new["result_meta"]["schema"] == 3
     assert len(new["rows"]) == 3
     assert new["rows"][target]["flag"] == "trusted"
     assert new["rows"][target]["n_mu_loo_valid"] == 10
@@ -143,6 +147,34 @@ def test_stage14_cache_hit_schema(tmp_path, monkeypatch, write_v3_archive):
     with pytest.raises(ValueError, match="result already exists"):
         hit.replay(str(rays), str(tmp_path / "stage14-hit"), stages=[14])
     assert result["out_dir"] == str(tmp_path / "stage14")
+
+
+def test_stage14_mu_err_unmasked_ignores_the_flag(tmp_path, write_v3_archive):
+    raw = _config()
+    rays = tmp_path / "recording" / "rays-modes"
+    rays.parent.mkdir()
+    target, ref = _write_controlled_rays(
+        write_v3_archive, rays, raw, [1, 1, 1, 1, 1, 1, -1, -1, -1, -1],
+        ref_rays=[9, 10, 11, 10, 9, 11, 10, 9, 11, 10])
+    shown = Simulation.from_dict(raw)
+    shown.replay(str(rays), str(tmp_path / "shown"), stages=[14])
+    seen = shown.results["stage14:capillary"]["rows"][target]
+    assert seen["flag"] == "trusted"
+    assert seen["mu_err_unmasked"] == seen["mu_raw_err"] > 0.0
+
+    # The same cache under an Ic threshold that hides the pixel.
+    masked = Simulation.from_dict(_config(thresholds={
+        "ic_n_sigma": 1.0e6, "ref_ic_n_sigma": 3.0, "w_n_sigma": 3.0,
+        "min_coherent_fraction": 0.05}))
+    masked.replay(str(rays), str(tmp_path / "masked"), stages=[14])
+    rows = masked.results["stage14:capillary"]["rows"]
+    hidden = rows[target]
+    assert hidden["flag"] == "noisy-Ic"
+    assert hidden["mu_raw"] is None and hidden["mu_raw_err"] is None
+    assert hidden["mu_err_unmasked"] == seen["mu_raw_err"]
+    assert hidden["w_abs"] / math.sqrt(hidden["ic"] * rows[ref]["ic"]) == pytest.approx(
+        seen["mu_raw"], rel=1e-14)
+    assert rows[ref]["mu_err_unmasked"] is None
 
 
 def test_stage14_cache_root_override(tmp_path, monkeypatch, write_v3_archive):

@@ -9,7 +9,7 @@ from formula import Formula, NumberContext
 from formula.backend import MP_TYPES
 from formula.capsysred.shared.nums import text
 from formula.capsysred.shared.types import _WALL_SURFACE_TOL_M
-from formula.capsysred.stages._ray_jets import _Algebra
+from formula.capsysred.shared.jets import _Algebra
 from formula.capsysred.walls.wall_polygon import PolygonFace, PolygonWall
 
 

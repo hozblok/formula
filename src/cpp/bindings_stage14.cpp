@@ -942,8 +942,12 @@ FinalizeResult finalize_impl(
     result.payload_bytes[part] = actual_size;
   }
 
+  // mu is a function of the mode means: the delete-one jackknife factor.
   const double factor = static_cast<double>(n_modes - 1) /
                         static_cast<double>(n_modes);
+  // Ic and W are sums over the modes: the standard error of a sum.
+  const double sum_factor = static_cast<double>(n_modes) /
+                            static_cast<double>(n_modes - 1);
   result.ic_err.assign(n_pixels, 0.0);
   result.w_err.assign(n_pixels, 0.0);
   result.mu_raw.assign(n_pixels,
@@ -1034,8 +1038,8 @@ FinalizeResult finalize_impl(
       std::chrono::duration<double>(pass1_end - pass1_start).count();
 
   for (std::size_t pixel = 0; pixel != n_pixels; ++pixel) {
-    const double ic_error = ic_sumsq[pixel].root(factor);
-    const double w_error = w_sumsq[pixel].root(factor);
+    const double ic_error = ic_sumsq[pixel].root(sum_factor);
+    const double w_error = w_sumsq[pixel].root(sum_factor);
     if (!std::isfinite(ic_error) || !std::isfinite(w_error)) {
       throw std::overflow_error("Stage-14 centered variance is non-finite");
     }

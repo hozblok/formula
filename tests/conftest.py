@@ -1,5 +1,6 @@
 """Shared archive fixtures; the tests listed in slow.txt run only with --runslow."""
 
+import importlib.util
 import warnings
 from pathlib import Path
 
@@ -10,6 +11,8 @@ SLOW = {
     line.split("#", 1)[0].strip()
     for line in (HERE / "slow.txt").read_text(encoding="utf-8").splitlines()
 } - {""}
+# formula.capsysred.experimental is built only with FORMULA_EXPERIMENTAL=1 (doc/tests.md)
+collect_ignore = [] if importlib.util.find_spec("formula.capsysred.experimental") else ["experimental"]
 
 
 @pytest.fixture
@@ -21,6 +24,11 @@ def write_v3_archive():
 
 def pytest_addoption(parser):
     parser.addoption("--runslow", action="store_true", help="also run the tests in tests/slow.txt")
+
+
+def pytest_report_header(config):
+    if collect_ignore:
+        return "tests/experimental skipped: formula.capsysred.experimental is not installed"
 
 
 def _module(item):

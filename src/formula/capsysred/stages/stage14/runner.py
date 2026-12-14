@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 import os
 import time
+from typing import TYPE_CHECKING
 
 from ...env import Env
 from .cache import (
@@ -14,6 +16,9 @@ from .cache import (
     _write_json,
 )
 from .output import RESULT_DIR, RESULT_PAYLOAD_NAMES, _finalize_screen, _publish_result_tree
+
+if TYPE_CHECKING:
+    from ...simulation import Simulation
 
 
 def preflight_stage14_output(out_dir: str) -> None:
@@ -27,7 +32,8 @@ def preflight_stage14_output(out_dir: str) -> None:
         )
 
 
-def run_stage14(sim, out_dir: str, rays_paths, log=print) -> dict:
+def run_stage14(sim: Simulation, out_dir: str, rays_paths: list[str],
+                log: Callable[[str], None] = print) -> dict:
     """Build all configured screen caches in one pass per input and publish."""
     jobs = Env.stage14_jobs()
     run_started = time.time()

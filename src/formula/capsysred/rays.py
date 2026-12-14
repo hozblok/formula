@@ -11,12 +11,11 @@ bounce points in float64 (enough for the float estimators, stages
 trace.lean_rays writes opl/sins as float64 json numbers and drops refl
 (the fingerprint gains "lean": true): the estimators and rescreen are
 bit-identical (they float() these fields anyway), the archive shrinks ~4x
-on bounce-heavy scenes; the beamlet stage refuses such an archive
+on bounce-heavy scenes; the experimental stage 11 refuses such an archive
 (require_full_rows).
 """
 
 import copy
-import enum
 import json
 import math
 import random
@@ -27,17 +26,10 @@ from . import rays_v3
 from .shared.types import RayRecord
 
 
-class SceneSeed(enum.IntEnum):
-    """Per-scene rng-stream tag: its lowercase name keys the lattice streams."""
-    FREE = 2         # no-optics scene (stages 2, 7, 8, 11)
-    CAPILLARY = 4    # capillary (stages 7, 8, 11, 14)
-    VALIDATE = 9     # stage 9 hit-method cross-check
-
-
 RNG_SCHEME = "lattice-v1"
 
 
-def stream_rng(seed: int, tag: SceneSeed, *parts) -> random.Random:
+def stream_rng(seed: int, scene: str, *parts) -> random.Random:
     """The rng of one named stream: ``"<seed>/<scene>[/<mode>]"``.
 
     Mode m of a scene draws its origin first, then 3 draws per ray, so the
@@ -45,7 +37,7 @@ def stream_rng(seed: int, tag: SceneSeed, *parts) -> random.Random:
     and single-piece traces produce identical rays.  Strings seed Python's
     Random through SHA-512, so distinct keys never alias.
     """
-    key = f"{seed}/{tag.name.lower()}" + "".join(f"/{part}" for part in parts)
+    key = f"{seed}/{scene}" + "".join(f"/{part}" for part in parts)
     return random.Random(key)
 
 

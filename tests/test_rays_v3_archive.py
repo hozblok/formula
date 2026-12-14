@@ -12,7 +12,7 @@ import pytest
 import yaml
 
 from formula.capsysred import rays_v3
-from formula.capsysred.rays import (RNG_SCHEME, SceneSeed, geometry_core,
+from formula.capsysred.rays import (RNG_SCHEME, geometry_core,
                                     metadata_equal, stream_rng)
 from formula.capsysred.rays_v3 import Index, Section, SectionWriter, section_name
 
@@ -302,18 +302,18 @@ def test_scene_lines_follow_index_order(tmp_path):
 # ------------------------------------------------------------------- rng
 
 def test_stream_rng_is_keyed_by_name():
-    a = stream_rng(7, SceneSeed.CAPILLARY, 3)
-    b = stream_rng(7, SceneSeed.CAPILLARY, 3)
+    a = stream_rng(7, "capillary", 3)
+    b = stream_rng(7, "capillary", 3)
     assert a.getstate() == b.getstate()
     assert a.getstate() == random.Random("7/capillary/3").getstate()
-    distinct = {stream_rng(7, SceneSeed.CAPILLARY, 3).random(),
-                stream_rng(7, SceneSeed.CAPILLARY, 4).random(),
-                stream_rng(7, SceneSeed.FREE, 3).random(),
-                stream_rng(8, SceneSeed.CAPILLARY, 3).random(),
-                stream_rng(73, SceneSeed.CAPILLARY).random()}
+    distinct = {stream_rng(7, "capillary", 3).random(),
+                stream_rng(7, "capillary", 4).random(),
+                stream_rng(7, "free", 3).random(),
+                stream_rng(8, "capillary", 3).random(),
+                stream_rng(73, "capillary").random()}
     assert len(distinct) == 5
     # "73/capillary" and "7/capillary/3" must not alias by concatenation.
-    assert stream_rng(73, SceneSeed.CAPILLARY).random() != stream_rng(7, SceneSeed.CAPILLARY, 3).random()
+    assert stream_rng(73, "capillary").random() != stream_rng(7, "capillary", 3).random()
 
 
 def test_geometry_core_and_metadata_equal():
@@ -376,9 +376,8 @@ def test_trace_v3_verify_cli(tmp_path):
         main(["--verify", str(tmp_path / "nowhere")])
 
 
-def test_stages_cli_rejects_unknown_stage(tmp_path):
+def test_stages_cli_rejects_unknown_or_malformed_stages(tmp_path):
     from formula.capsysred.__main__ import main
-    with pytest.raises(SystemExit):
-        main([str(tmp_path / "cfg.yaml"), "--stages", "4"])
-    with pytest.raises(SystemExit):
-        main([str(tmp_path / "cfg.yaml"), "--stages", "6,13"])
+    for stages in ("4", "6,13", "", "14,x", "1", "9"):
+        with pytest.raises(SystemExit):
+            main([str(tmp_path / "cfg.yaml"), "--stages", stages])

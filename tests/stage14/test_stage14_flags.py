@@ -55,6 +55,7 @@ def _stats(**changes: object) -> PixelStatistics:
         "n_mu_loo_valid": N_JK,
     }
     values.update(changes)
+    values.setdefault("mu_err_unmasked", values["mu_raw_err"])
     return PixelStatistics(**values)  # type: ignore[arg-type]
 
 
@@ -283,7 +284,8 @@ def test_serializer_emits_exact_schema_and_json_safe_values():
         n_jackknife_units=N_JK,
         thresholds=THRESHOLDS,
     )
-    assert row["stage_id"] == 14
+    assert "stage_id" not in row and "jackknife_computed" not in row
+    assert row["mu_err_unmasked"] == row["mu_raw_err"] == 0.2
     assert row["screen"] == "capillary"
     assert row["flag"] == "trusted"
     assert "mu" not in row and "dubious" not in row and "solid" not in row
@@ -343,6 +345,7 @@ def test_serializer_keeps_ref_and_bad_ref_mu_fields_null():
     )
     reference_stats = replace(
         no_mu,
+        mu_err_unmasked=None,
         counters=replace(no_mu.counters, m_ref_realizations=no_mu.counters.m_realizations),
     )
     reference = serialize_pixel(
@@ -368,6 +371,7 @@ def test_serializer_keeps_ref_and_bad_ref_mu_fields_null():
         thresholds=THRESHOLDS,
     )
     assert bad_ref["flag"] is None
+    assert bad_ref["mu_raw_err"] is None and bad_ref["mu_err_unmasked"] == 0.2
 
 
 def test_reference_still_obeys_raw_field_missingness():
@@ -401,7 +405,7 @@ def test_w_availability_matches_shared_realization_counter():
         _stats(),
         counters=replace(_stats().counters, m_ref_realizations=0),
         w_abs=None, w_err=None, mu_raw=None, mu_raw_err=None,
-        n_mu_loo_valid=None)
+        n_mu_loo_valid=None, mu_err_unmasked=None)
     serialize_pixel(no_shared, pixel=1, x_um=0.0, y_um=0.0,
                     is_reference=False, ref_status="ok",
                     n_jackknife_units=N_JK, thresholds=THRESHOLDS)
@@ -437,6 +441,56 @@ def test_serializer_rejects_half_w_pair_and_nan_coordinate():
     )
     row["x_um"] = math.nan
     with pytest.raises(Stage14InvariantError, match="x_um"):
+        validate_pixel_row(row, THRESHOLDS)
+
+
+def _serialize(stats: PixelStatistics, **changes: object) -> dict[str, object]:
+    args: dict[str, object] = {
+        "pixel": 5, "x_um": 0.0, "y_um": 0.0, "is_reference": False,
+        "ref_status": "ok", "n_jackknife_units": N_JK, "thresholds": THRESHOLDS,
+    }
+    args.update(changes)
+    return serialize_pixel(stats, **args)  # type: ignore[arg-type]
+
+
+_HIDDEN = {"ic": 1.0, "ic_err": 2.0, "mu_raw": None, "mu_raw_err": None,
+           "n_mu_loo_valid": None, "mu_err_unmasked": 0.3}
+
+
+def test_mu_err_unmasked_stays_where_the_flag_hides_mu():
+    row = _serialize(_stats(**_HIDDEN))
+    assert row["flag"] == "noisy-Ic"
+    assert row["mu_raw"] is None and row["mu_raw_err"] is None
+    assert row["mu_err_unmasked"] == 0.3
+    assert _serialize(_stats(**_HIDDEN), ref_status="weak")["mu_err_unmasked"] == 0.3
+
+
+@pytest.mark.parametrize(
+    ("stats", "changes", "match"),
+    [
+        (_stats(mu_err_unmasked=0.3), {}, "must equal"),
+        (_stats(mu_err_unmasked=None), {}, "must equal"),
+        (_stats(**{**_HIDDEN, "ic": -1.0, "ic_err": 1.0}), {}, "requires"),
+        (_stats(**_HIDDEN), {"ref_status": "ic-nonpositive"}, "requires"),
+        (_stats(**_HIDDEN, counters=_counters(m_ref_realizations=4)),
+         {"is_reference": True}, "requires"),
+        (_stats(**_HIDDEN, counters=_counters(m_ref_realizations=0),
+                w_abs=None, w_err=None), {}, "requires"),
+        (_stats(mu_err_unmasked=-0.2), {}, "mu_err_unmasked"),
+    ],
+)
+def test_mu_err_unmasked_invariants(
+        stats: PixelStatistics, changes: dict[str, object], match: str):
+    with pytest.raises(Stage14InvariantError, match=match):
+        _serialize(stats, **changes)
+
+
+def test_row_of_the_old_schema_is_rejected():
+    row = _serialize(_stats())
+    with pytest.raises(Stage14InvariantError, match="extra"):
+        validate_pixel_row({**row, "stage_id": 14}, THRESHOLDS)
+    del row["mu_err_unmasked"]
+    with pytest.raises(Stage14InvariantError, match="missing"):
         validate_pixel_row(row, THRESHOLDS)
 
 

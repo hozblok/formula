@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 from collections import Counter
+from collections.abc import Callable
 import json
 import math
 import os
 import statistics
 import time
+from typing import TYPE_CHECKING
 
 from .... import __version__, _formula
 from ... import render
@@ -36,6 +38,9 @@ from .cache import (
     _typed_array,
     _write_json,
 )
+
+if TYPE_CHECKING:
+    from ...simulation import Simulation
 
 
 RESULT_DIR = "stage14"
@@ -76,14 +81,11 @@ def _publish_directory(partial: str, final: str, names: list[str]) -> None:
         raise ValueError(
             f"{final}: publication conflict; remove it manually"
         ) from exc
-    try:
-        for name in names:
-            os.rename(os.path.join(partial, name), os.path.join(final, name))
-        os.rmdir(partial)
-    except BaseException:
-        # Keep both paths as loud, fail-closed evidence.  The final directory
-        # has no valid metadata until the last move succeeds.
-        raise
+    # No cleanup on a failure: both paths stay as loud, fail-closed evidence; the
+    # final directory has no valid metadata until the last move succeeds.
+    for name in names:
+        os.rename(os.path.join(partial, name), os.path.join(final, name))
+    os.rmdir(partial)
 
 
 def _publish_result_tree(partial: str, final: str,
@@ -106,7 +108,7 @@ def _publish_result_tree(partial: str, final: str,
     _publish_directory(partial, final, fallback_names)
 
 
-def _finalize(caches: list[CachePart], aggregate: dict, npix: int, ref: int):
+def _finalize(caches: list[CachePart], aggregate: dict, npix: int, ref: int) -> dict:
     fn = getattr(_formula, "stage14_finalize", None)
     if fn is None:
         raise RuntimeError("the native extension has no Stage-14 finalizer")
@@ -120,7 +122,8 @@ def _finalize(caches: list[CachePart], aggregate: dict, npix: int, ref: int):
     )
 
 
-def _ref_warnings(rows, grid: ScreenGrid, ref: int, n_modes: int):
+def _ref_warnings(rows: list[dict], grid: ScreenGrid, ref: int,
+                  n_modes: int) -> tuple[list[str], dict]:
     warnings, diagnostics = [], {}
     ref_row = rows[ref]
     lam = ref_row["n_rays"] / n_modes
@@ -157,24 +160,25 @@ def _ref_warnings(rows, grid: ScreenGrid, ref: int, n_modes: int):
     return warnings, diagnostics
 
 
-def _grid(values, nx, ny):
+def _grid(values: list, nx: int, ny: int) -> list[list]:
     return [list(values[i * nx:(i + 1) * nx]) for i in range(ny)]
 
 
-def _figure_saver(result_dir: str):
+def _figure_saver(result_dir: str) -> tuple[set[str], Callable[[str, dict], None]]:
     """Single gate for figure writes; the caller checks names against the manifest."""
     written = set()
 
-    def save(name, fig):
+    def save(name: str, fig: dict) -> None:
         written.add(name)
         render.save(os.path.join(result_dir, name), fig)
 
     return written, save
 
 
-def _stage14_figures(save, rows, aggregate, final, grid: ScreenGrid,
+def _stage14_figures(save: Callable[[str, dict], None], rows: list[dict],
+                     aggregate: dict, final: dict, grid: ScreenGrid,
                      ref: int, flag_counts: Counter, n_modes: int,
-                     screen_label: str = "capillary"):
+                     screen_label: str = "capillary") -> dict:
     nx, ny = grid.nx, grid.ny
     mu = [row["mu_raw"] for row in rows]
     err = [row["mu_raw_err"] for row in rows]
@@ -222,7 +226,7 @@ def _stage14_figures(save, rows, aggregate, final, grid: ScreenGrid,
         # per-cell values along the reference row; None = gap, lines break
         return [fn(rows[p]) for p in row_ids]
 
-    def banded(r):
+    def banded(r: dict) -> bool:
         return r["mu_raw"] is not None and r["mu_raw_err"] is not None
 
     mu_band = _row(lambda r: min(r["mu_raw"], 1.0) if banded(r) else None)
@@ -258,7 +262,7 @@ def _stage14_figures(save, rows, aggregate, final, grid: ScreenGrid,
         series, f"|μ(P,P_ref)| — {slice_label}",
         "x, µm", "|μ|", mu_sub, vlines=[(m_to_um(ref_xy[0]), "ref")], w=760)
 
-    def _strip(vals, ylabel):
+    def _strip(vals: list, ylabel: str) -> dict:
         return render.line_chart(
             [{"xs": xs_row, "ys": vals,
               "lo": [0.0 if v is not None else None for v in vals], "hi": vals,
@@ -271,7 +275,8 @@ def _stage14_figures(save, rows, aggregate, final, grid: ScreenGrid,
     save("14a-capillary-jack-slice.svg", slice_fig)
     ref_line = [(m_to_um(ref_xy[0]), "ref")]
 
-    def _slice_chart(vals, title, ylabel, empty, y_zero=True):
+    def _slice_chart(vals: list, title: str, ylabel: str, empty: str,
+                     y_zero: bool = True) -> dict:
         series = ([{"xs": xs_row, "ys": vals, "label": ylabel}]
                   if any(v is not None for v in vals) else
                   [{"xs": [xs[0], xs[-1]], "ys": [0.0, 0.0],
@@ -365,9 +370,9 @@ def _stage14_figures(save, rows, aggregate, final, grid: ScreenGrid,
     }
 
 
-def _ref_passport(save, rows, ref: int, ref_status: str, ref_warnings,
-                  diagnostics: dict, thresholds: FlagThresholds, n_modes: int,
-                  screen_label: str) -> None:
+def _ref_passport(save: Callable[[str, dict], None], rows: list[dict],
+                  ref: int, ref_status: str, diagnostics: dict,
+                  thresholds: FlagThresholds, n_modes: int) -> None:
     """14e: the reference pixel's own numbers against the registered and
     guide thresholds; only recorded mu-jack/meta fields."""
     row = rows[ref]
@@ -419,7 +424,7 @@ def _ref_passport(save, rows, ref: int, ref_status: str, ref_warnings,
          render.gauge_table(checks, title))
 
 
-def _finalize_screen(sim, target: ScreenTarget, output_dir: str,
+def _finalize_screen(sim: Simulation, target: ScreenTarget, output_dir: str,
                      fanout_metrics: dict,
                      *, write_meta: bool = True) -> dict:
     """Finalize and serialize one screen from its resolved cache parts."""
@@ -511,6 +516,9 @@ def _finalize_screen(sim, target: ScreenTarget, output_dir: str,
                             else None),
                 n_mu_loo_valid=(int(n_valid[pixel]) if allow_mu and mu_defined[pixel]
                                 else None),
+                mu_err_unmasked=(float(mu_err[pixel])
+                                 if has_w and not is_ref and mu_defined[pixel]
+                                 and mu_err_defined[pixel] else None),
             )
             if allow_mu and not mu_defined[pixel]:
                 raise ValueError(
@@ -594,8 +602,7 @@ def _finalize_screen(sim, target: ScreenTarget, output_dir: str,
     maps = _stage14_figures(
         save, rows, aggregate, result_final, grid, ref,
         flag_counts, n_modes, target.label)
-    _ref_passport(save, rows, ref, ref_status, ref_warnings, ref_diagnostics,
-                  thresholds, n_modes, target.label)
+    _ref_passport(save, rows, ref, ref_status, ref_diagnostics, thresholds, n_modes)
     expected = {name for name in RESULT_PAYLOAD_NAMES if name.endswith(".svg")}
     if written != expected:
         raise ValueError(
@@ -605,7 +612,7 @@ def _finalize_screen(sim, target: ScreenTarget, output_dir: str,
     screen_seconds = time.time() - screen_started
     result_meta = {
         "stage_id": STAGE_ID, "screen": target.label,
-        "schema": 1, "capsysred_version": __version__,
+        "schema": 3, "capsysred_version": __version__,
         "yaml_file": sim.cfg.yaml_file,
         "analysis_signature": target.signature,
         "input_cache_ids": [part.analysis_id for part in parts],

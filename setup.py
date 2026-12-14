@@ -12,6 +12,7 @@ import sys
 # Available at setup time due to pyproject.toml
 from pybind11.setup_helpers import Pybind11Extension, build_ext
 from setuptools import find_packages, setup
+from setuptools.command.build_py import build_py
 
 CURRENT_DIR = os.path.abspath(os.path.dirname(__file__))
 
@@ -85,8 +86,24 @@ EXT_MODULES = [
 ]
 
 CAPSYSRED_DEPS = ["PyYAML"]
-CAPSYSRED_NUMERIC_DEPS = CAPSYSRED_DEPS + ["numpy", "scipy", "finufft>=2.5,<3"]
-TEST_DEPS = ["pytest"] + CAPSYSRED_NUMERIC_DEPS
+# test: the tests of the release; dev adds what formula.capsysred.experimental imports
+TEST_DEPS = ["pytest"] + CAPSYSRED_DEPS + ["numpy>=2"]
+DEV_DEPS = TEST_DEPS + ["scipy>=1.13", "finufft>=2.5,<3"]
+
+# formula.capsysred.experimental is built only with FORMULA_EXPERIMENTAL=1 (the test workflows)
+EXPERIMENTAL = [] if os.environ.get("FORMULA_EXPERIMENTAL") == "1" else [
+    "formula.capsysred.experimental", "formula.capsysred.experimental.*"]
+
+
+class BuildPy(build_py):
+    """build_py that first removes the *.py an earlier build left in build_lib."""
+
+    def run(self):
+        for root, _, files in os.walk(os.path.join(self.build_lib, "formula")):
+            for name in files:
+                if name.endswith(".py"):
+                    os.remove(os.path.join(root, name))
+        super().run()
 
 README_PATH = os.path.join(CURRENT_DIR, "README.md")
 if os.path.exists(README_PATH):
@@ -113,15 +130,13 @@ setup(
         "Topic :: Scientific/Engineering :: Mathematics",
         "Topic :: Scientific/Engineering :: Physics",
     ],
-    cmdclass={"build_ext": build_ext},
+    cmdclass={"build_ext": build_ext, "build_py": BuildPy},
     description="Multiprecision formula parser and solver.",
     ext_modules=EXT_MODULES,
     extras_require={
         "capsysred": CAPSYSRED_DEPS,
-        # stages 16, 17, 18 and the stage-11 defect scan
-        "capsysred-numeric": CAPSYSRED_NUMERIC_DEPS,
         "test": TEST_DEPS,
-        "dev": TEST_DEPS,
+        "dev": DEV_DEPS,
     },
     license="Apache-2.0",
     long_description_content_type="text/markdown",
@@ -129,7 +144,7 @@ setup(
     name="formula",
     package_dir={"": "src"},
     package_data={"formula.henke": ["*.nff"]},
-    packages=find_packages(where="src"),
+    packages=find_packages(where="src", exclude=EXPERIMENTAL),
     python_requires=">=3.11, <4",
     url="https://github.com/hozblok/formula",
     version=__version__,
